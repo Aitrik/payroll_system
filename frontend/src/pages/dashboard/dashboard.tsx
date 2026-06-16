@@ -121,7 +121,7 @@ const Dashboard = () => {
 
         {/* Payroll Expenses Chart */}
         <Card className="shadow-sm">
-          <CardHeader className="px-6 pt-6 pb-2 flex flex-row items-start justify-between gap-4">
+          <CardHeader className="px-6 py-3 flex flex-row items-start justify-between gap-4">
             <div className="space-y-1">
               <CardTitle className="text-xl font-bold">Payroll Expenses Breakdown</CardTitle>
               <CardDescription>Here's a graph of payroll expenses breakdown</CardDescription>
@@ -177,7 +177,7 @@ const Dashboard = () => {
 
         {/* Attendance */}
         <Card className="shadow-sm">
-          <CardHeader className="px-6 pt-6 pb-2 flex flex-row items-start justify-between">
+          <CardHeader className="px-6 py-3 flex flex-row items-start justify-between">
             <div className="space-y-1">
               <CardTitle className="text-xl font-bold">Attendance</CardTitle>
               <CardDescription>Live attendance status for your top employees.</CardDescription>
@@ -215,7 +215,7 @@ const Dashboard = () => {
 
       {/* Bottom Row: Full-width Payroll Activities */}
       <Card className="shadow-sm">
-        <CardHeader className="px-6 pt-6 pb-2 flex flex-row items-start justify-between">
+        <CardHeader className="px-6 py-3 flex flex-row items-start justify-between">
           <div className="space-y-1">
             <CardTitle className="text-xl font-bold">Payroll Activities</CardTitle>
             <CardDescription>Here are employee payroll information for this month</CardDescription>
@@ -224,7 +224,7 @@ const Dashboard = () => {
             See more
           </button>
         </CardHeader>
-        <CardContent className="px-6 pb-6 overflow-x-auto">
+        <CardContent className="px-6 py-3 overflow-x-auto">
           <table className="w-full text-sm mt-2">
             <thead>
               <tr className="border-b border-border">
