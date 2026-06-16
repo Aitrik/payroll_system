@@ -15,29 +15,33 @@ const stats = [
     title: "Total Employees",
     value: "457",
     icon: <Users className="h-5 w-5" />,
-    description: "90% of employees are regular staff",
-    accent: "bg-slate-100 text-slate-900",
+    description: "90% of employees are regular staff.",
+    cardBg: "#e8f5f0",
+    iconBg: "#2dbe8a",
   },
   {
     title: "Payroll Processed",
     value: "$45,457",
     icon: <DollarSign className="h-5 w-5" />,
-    description: "90% payroll completed for this month",
-    accent: "bg-emerald-100 text-emerald-900",
+    description: "90% payroll completed for this month.",
+    cardBg: "#fff8ec",
+    iconBg: "#f59e0b",
   },
   {
     title: "Pending Pay",
     value: "$74,897",
     icon: <Clock5 className="h-5 w-5" />,
-    description: "90% of payroll is still pending approval",
-    accent: "bg-amber-100 text-amber-900",
+    description: "90% of payroll is still pending approval.",
+    cardBg: "#fff3e8",
+    iconBg: "#f97316",
   },
   {
     title: "Tax & Deduction",
     value: "$87,478",
     icon: <ShieldCheck className="h-5 w-5" />,
-    description: "90% of employees have completed tax deductions",
-    accent: "bg-indigo-100 text-indigo-900",
+    description: "90% of employees have completed tax deductions.",
+    cardBg: "#fdecea",
+    iconBg: "#ef4444",
   },
 ];
 
@@ -74,35 +78,41 @@ const statusClasses: Record<string, string> = {
 
 const Dashboard = () => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
 
       {/* Page Header */}
       <div className="space-y-1">
         <div className="flex items-center gap-2">
           <BarChart2 className="h-5 w-5 text-primary" />
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">Dashboard Overview</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard Overview</h1>
         </div>
       </div>
 
-      {/* 4 Stat Cards — full width row */}
+      {/* 4 Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {stats.map((item) => (
-          <Card key={item.title} className="shadow-sm">
-            <CardContent className="p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    {item.title}
-                  </p>
-                  <p className="text-2xl font-bold text-foreground">{item.value}</p>
-                </div>
-                <div className={"rounded-2xl p-3 shrink-0 " + item.accent}>
-                  {item.icon}
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">{item.description}</p>
-            </CardContent>
-          </Card>
+          <div
+            key={item.title}
+            className="relative flex flex-col gap-2 rounded-2xl p-5 shadow-sm"
+            style={{ backgroundColor: item.cardBg }}
+          >
+            {/* Icon circle — top right */}
+            <div
+              className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full text-white shrink-0"
+              style={{ backgroundColor: item.iconBg }}
+            >
+              {item.icon}
+            </div>
+
+            {/* Title */}
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500 pr-12">
+              {item.title}
+            </p>
+
+            {/* Value */}
+            <p className="text-2xl font-bold text-gray-900">{item.value}</p>
+
+          </div>
         ))}
       </div>
 

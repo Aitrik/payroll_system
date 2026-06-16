@@ -6,6 +6,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import {
@@ -13,7 +15,7 @@ import {
   useLogout,
   useRefineOptions,
 } from "@refinedev/core";
-import { LogOutIcon } from "lucide-react";
+import { Bell, LogOutIcon, Search } from "lucide-react";
 
 export const Header = () => {
   const { isMobile } = useSidebar();
@@ -27,21 +29,34 @@ function DesktopHeader() {
       className={cn(
         "sticky",
         "top-0",
+        "z-40",
         "flex",
         "h-16",
-        "shrink-0",
+        "w-full",
         "items-center",
+        "justify-between",
         "gap-4",
         "border-b",
         "border-border",
-        "bg-sidebar",
-        "pr-3",
-        "justify-end",
-        "z-40"
+        "bg-card/95",
+        "px-6",
+        "shadow-sm",
+        "backdrop-blur-xl"
       )}
     >
-      <ThemeToggle />
-      <UserDropdown />
+      <div className="flex flex-1 items-center gap-3">
+        <div className="space-y-0.5">
+          <p className="text-md font-semibold text-muted-foreground">Welcome back, Aitrik Saha</p>
+        </div>
+      </div>
+      
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="icon" className="rounded-full bg-card text-muted-foreground hover:bg-popover">
+          <Bell className="h-5 w-5" />
+        </Button>
+        <ThemeToggle className="h-10 w-10 rounded-full bg-card text-muted-foreground hover:bg-popover" />
+        <UserDropdown />
+      </div>
     </header>
   );
 }

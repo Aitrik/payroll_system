@@ -1,17 +1,8 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import React from "react";
+import { cn } from "@/lib/utils";
+import { useMenu, useRefineOptions, useLink, type TreeMenuItem } from "@refinedev/core";
 import {
   Sidebar as ShadcnSidebar,
   SidebarContent as ShadcnSidebarContent,
@@ -19,348 +10,148 @@ import {
   SidebarRail as ShadcnSidebarRail,
   SidebarTrigger as ShadcnSidebarTrigger,
   useSidebar as useShadcnSidebar,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
 } from "@/components/ui/sidebar";
-import { cn } from "@/lib/utils";
-import {
-  useLink,
-  useMenu,
-  useRefineOptions,
-  type TreeMenuItem,
-} from "@refinedev/core";
-import { ChevronRight, ListIcon } from "lucide-react";
-import React from "react";
+import { ListIcon } from "lucide-react";
 
-export function Sidebar() {
-  const { open } = useShadcnSidebar();
+// These are injected as inline styles directly on the sidebar element.
+// Inline styles beat :root AND .dark class overrides, so the navy theme
+// is always applied regardless of the ThemeProvider's light/dark toggle.
+const SIDEBAR_VARS: React.CSSProperties = {
+  "--sidebar":                    "#112640 ",
+  "--sidebar-foreground":         "#c8daf4",
+  "--sidebar-primary":            "#1d6fd6",
+  "--sidebar-primary-foreground": "#ffffff",
+  "--sidebar-accent":             "#1a2f4e",
+  "--sidebar-accent-foreground":  "#e0eeff",
+  "--sidebar-border":             "#1e3a5f",
+  "--sidebar-ring":               "#1d6fd6",
+  // also override generic bg/text so any shadcn internals pick it up
+  "backgroundColor":              "#112640 ",
+  "color":                        "#c8daf4",
+} as React.CSSProperties;
+
+function Sidebar() {
   const { menuItems, selectedKey } = useMenu();
+  const Link = useLink();
+  const { title } = useRefineOptions();
+  const { open } = useShadcnSidebar();
 
   return (
-    <ShadcnSidebar collapsible="icon" className={cn("border-none")}>
-      <ShadcnSidebarRail />
-      <SidebarHeader />
-      <ShadcnSidebarContent
-        className={cn(
-          "transition-discrete",
-          "duration-200",
-          "flex",
-          "flex-col",
-          "gap-2",
-          "pt-2",
-          "pb-2",
-          "border-r",
-          "border-border",
-          {
-            "px-3": open,
-            "px-1": !open,
-          }
-        )}
+    <ShadcnSidebar
+      collapsible="icon"
+      style={SIDEBAR_VARS}
+      className={cn(
+        "min-h-screen min-w-0 transition-all duration-200",
+        "data-[state=collapsed]:w-16 data-[state=expanded]:w-[220px]",
+        "border-r border-[#1e3a5f]"
+      )}
+    >
+
+
+      {/* ── Header ── */}
+      <ShadcnSidebarHeader
+        style={{ backgroundColor: "#112640 " }}
+        className="flex items-center gap-3 px-4 py-2.5 border-b border-[#1e3a5f]"
       >
-        {menuItems.map((item: TreeMenuItem) => (
-          <SidebarItem
-            key={item.key || item.name}
-            item={item}
-            selectedKey={selectedKey}
-          />
-        ))}
+        {/* Logo dot */}
+        <div
+          className="rounded-full flex items-center justify-center flex-shrink-0"
+          style={{ width: 34, height: 34, backgroundColor: "#1d6fd6" }}
+        >
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none">
+            <circle cx="10" cy="10" r="8" stroke="#fff" strokeWidth="1.6" fill="none" />
+            <path d="M6 10l2.5 2.5L14 7" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+
+        {/* Brand name — hidden when collapsed */}
+        {open && (
+          <span className="font-semibold text-[15px] tracking-wide whitespace-nowrap" style={{ color: "#e8f0fe" }}>
+            {title?.text}
+          </span>
+        )}
+      </ShadcnSidebarHeader>
+
+      {/* ── Nav ── */}
+      <ShadcnSidebarContent
+        style={{ backgroundColor: "#112640 " }}
+        className="px-2 py-3 flex flex-col gap-0.5"
+      >
+        <SidebarMenu className="flex flex-col gap-2">
+          {menuItems.map((item: TreeMenuItem) => {
+            const isActive = item.key === selectedKey;
+
+            const btnStyle: React.CSSProperties = isActive
+              ? { backgroundColor: "#1d6fd6", color: "#ffffff" }
+              : { backgroundColor: "transparent", color: "#c8daf4" };
+
+            const iconStyle: React.CSSProperties = {
+              color: isActive ? "#ffffff" : "#7fa8d4",
+              width: 18,
+              height: 18,
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+            };
+
+            const sharedClass = cn(
+              "flex w-full items-center gap-3 rounded-[10px] px-3 py-[9px] text-[13px] font-medium transition-colors duration-150",
+              !isActive && "hover:bg-[#1a2f4e] hover:text-[#e0eeff]"
+            );
+
+            const content = (
+              <>
+                <span style={iconStyle}>
+                  {item.meta?.icon ?? <ListIcon size={17} />}
+                </span>
+                {open && (
+                  <span className="truncate leading-none">
+                    {item.meta?.label ?? item.label ?? item.name}
+                  </span>
+                )}
+              </>
+            );
+
+            return (
+              <SidebarMenuItem key={item.key ?? item.name}>
+                {item.route ? (
+                  <SidebarMenuButton asChild className={sharedClass} style={btnStyle}>
+                    <Link to={item.route} className="flex w-full items-center gap-3">
+                      {content}
+                    </Link>
+                  </SidebarMenuButton>
+                ) : (
+                  <SidebarMenuButton className={sharedClass} style={btnStyle}>
+                    {content}
+                  </SidebarMenuButton>
+                )}
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
       </ShadcnSidebarContent>
+
+      {/* ── Footer / collapse trigger ── */}
+      <div
+        style={{ backgroundColor: "#112640 ", borderTop: "1px solid #1e3a5f" }}
+        className="px-2 py-3"
+      >
+        <ShadcnSidebarTrigger
+          style={{ color: "#7fa8d4" }}
+          className={cn(
+            "flex items-center gap-3 rounded-[10px] px-3 py-[9px] text-[13px] w-full",
+            "hover:bg-[#1a2f4e] hover:!text-[#c8daf4] transition-colors duration-150"
+          )}
+        />
+      </div>
     </ShadcnSidebar>
   );
 }
 
-type MenuItemProps = {
-  item: TreeMenuItem;
-  selectedKey?: string;
-};
-
-function SidebarItem({ item, selectedKey }: MenuItemProps) {
-  const { open } = useShadcnSidebar();
-
-  if (item.meta?.group) {
-    return <SidebarItemGroup item={item} selectedKey={selectedKey} />;
-  }
-
-  if (item.children && item.children.length > 0) {
-    if (open) {
-      return <SidebarItemCollapsible item={item} selectedKey={selectedKey} />;
-    }
-    return <SidebarItemDropdown item={item} selectedKey={selectedKey} />;
-  }
-
-  return <SidebarItemLink item={item} selectedKey={selectedKey} />;
-}
-
-function SidebarItemGroup({ item, selectedKey }: MenuItemProps) {
-  const { children } = item;
-  const { open } = useShadcnSidebar();
-
-  return (
-    <div className={cn("border-t", "border-sidebar-border", "pt-4")}>
-      <span
-        className={cn(
-          "ml-3",
-          "block",
-          "text-xs",
-          "font-semibold",
-          "uppercase",
-          "text-muted-foreground",
-          "transition-all",
-          "duration-200",
-          {
-            "h-8": open,
-            "h-0": !open,
-            "opacity-0": !open,
-            "opacity-100": open,
-            "pointer-events-none": !open,
-            "pointer-events-auto": open,
-          }
-        )}
-      >
-        {getDisplayName(item)}
-      </span>
-      {children && children.length > 0 && (
-        <div className={cn("flex", "flex-col")}>
-          {children.map((child: TreeMenuItem) => (
-            <SidebarItem
-              key={child.key || child.name}
-              item={child}
-              selectedKey={selectedKey}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SidebarItemCollapsible({ item, selectedKey }: MenuItemProps) {
-  const { name, children } = item;
-
-  const chevronIcon = (
-    <ChevronRight
-      className={cn(
-        "h-4",
-        "w-4",
-        "shrink-0",
-        "text-muted-foreground",
-        "transition-transform",
-        "duration-200",
-        "group-data-[state=open]:rotate-90"
-      )}
-    />
-  );
-
-  return (
-    <Collapsible key={`collapsible-${name}`} className={cn("w-full", "group")}>
-      <CollapsibleTrigger asChild>
-        <SidebarButton item={item} rightIcon={chevronIcon} />
-      </CollapsibleTrigger>
-      <CollapsibleContent className={cn("ml-6", "flex", "flex-col", "gap-2")}>
-        {children?.map((child: TreeMenuItem) => (
-          <SidebarItem
-            key={child.key || child.name}
-            item={child}
-            selectedKey={selectedKey}
-          />
-        ))}
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
-function SidebarItemDropdown({ item, selectedKey }: MenuItemProps) {
-  const { children } = item;
-  const Link = useLink();
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <SidebarButton item={item} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="start">
-        {children?.map((child: TreeMenuItem) => {
-          const { key: childKey } = child;
-          const isSelected = childKey === selectedKey;
-
-          return (
-            <DropdownMenuItem key={childKey || child.name} asChild>
-              <Link
-                to={child.route || ""}
-                className={cn("flex w-full items-center gap-2", {
-                  "bg-accent text-accent-foreground": isSelected,
-                })}
-              >
-                <ItemIcon
-                  icon={child.meta?.icon ?? child.icon}
-                  isSelected={isSelected}
-                />
-                <span>{getDisplayName(child)}</span>
-              </Link>
-            </DropdownMenuItem>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function SidebarItemLink({ item, selectedKey }: MenuItemProps) {
-  const isSelected = item.key === selectedKey;
-
-  return <SidebarButton item={item} isSelected={isSelected} asLink={true} />;
-}
-
-function SidebarHeader() {
-  const { title } = useRefineOptions();
-  const { open, isMobile } = useShadcnSidebar();
-
-  return (
-    <ShadcnSidebarHeader
-      className={cn(
-        "p-0",
-        "h-16",
-        "border-b",
-        "border-border",
-        "flex-row",
-        "items-center",
-        "justify-between",
-        "overflow-hidden"
-      )}
-    >
-      <div
-        className={cn(
-          "whitespace-nowrap",
-          "flex",
-          "flex-row",
-          "h-full",
-          "items-center",
-          "justify-start",
-          "gap-2",
-          "transition-discrete",
-          "duration-200",
-          {
-            "pl-3": !open,
-            "pl-5": open,
-          }
-        )}
-      >
-        <div>{title.icon}</div>
-        <h2
-          className={cn(
-            "text-sm",
-            "font-bold",
-            "transition-opacity",
-            "duration-200",
-            {
-              "opacity-0": !open,
-              "opacity-100": open,
-            }
-          )}
-        >
-          {title.text}
-        </h2>
-      </div>
-
-      <ShadcnSidebarTrigger
-        className={cn("text-muted-foreground", "mr-1.5", {
-          "opacity-0": !open,
-          "opacity-100": open || isMobile,
-          "pointer-events-auto": open || isMobile,
-          "pointer-events-none": !open && !isMobile,
-        })}
-      />
-    </ShadcnSidebarHeader>
-  );
-}
-
-function getDisplayName(item: TreeMenuItem) {
-  return item.meta?.label ?? item.label ?? item.name;
-}
-
-type IconProps = {
-  icon: React.ReactNode;
-  isSelected?: boolean;
-};
-
-function ItemIcon({ icon, isSelected }: IconProps) {
-  return (
-    <div
-      className={cn("w-4", {
-        "text-muted-foreground": !isSelected,
-        "text-sidebar-primary-foreground": isSelected,
-      })}
-    >
-      {icon ?? <ListIcon />}
-    </div>
-  );
-}
-
-type SidebarButtonProps = React.ComponentProps<typeof Button> & {
-  item: TreeMenuItem;
-  isSelected?: boolean;
-  rightIcon?: React.ReactNode;
-  asLink?: boolean;
-  onClick?: () => void;
-};
-
-function SidebarButton({
-  item,
-  isSelected = false,
-  rightIcon,
-  asLink = false,
-  className,
-  onClick,
-  ...props
-}: SidebarButtonProps) {
-  const Link = useLink();
-
-  const buttonContent = (
-    <>
-      <ItemIcon icon={item.meta?.icon ?? item.icon} isSelected={isSelected} />
-      <span
-        className={cn("tracking-[-0.00875rem]", {
-          "flex-1": rightIcon,
-          "text-left": rightIcon,
-          "line-clamp-1": !rightIcon,
-          truncate: !rightIcon,
-          "font-normal": !isSelected,
-          "font-semibold": isSelected,
-          "text-sidebar-primary-foreground": isSelected,
-          "text-foreground": !isSelected,
-        })}
-      >
-        {getDisplayName(item)}
-      </span>
-      {rightIcon}
-    </>
-  );
-
-  return (
-    <Button
-      asChild={!!(asLink && item.route)}
-      variant="ghost"
-      size="lg"
-      className={cn(
-        "flex w-full items-center justify-start gap-2 py-2 !px-3 text-sm",
-        {
-          "bg-sidebar-primary": isSelected,
-          "hover:!bg-sidebar-primary/90": isSelected,
-          "text-sidebar-primary-foreground": isSelected,
-          "hover:text-sidebar-primary-foreground": isSelected,
-        },
-        className
-      )}
-      onClick={onClick}
-      {...props}
-    >
-      {asLink && item.route ? (
-        <Link to={item.route} className={cn("flex w-full items-center gap-2")}>
-          {buttonContent}
-        </Link>
-      ) : (
-        buttonContent
-      )}
-    </Button>
-  );
-}
-
 Sidebar.displayName = "Sidebar";
+
+export default Sidebar;
+export { Sidebar };
