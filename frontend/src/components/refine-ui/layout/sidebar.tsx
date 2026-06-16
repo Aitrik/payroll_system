@@ -56,23 +56,14 @@ function Sidebar() {
         style={{ backgroundColor: "#112640 " }}
         className="flex items-center gap-3 px-4 py-2.5 border-b border-[#1e3a5f]"
       >
-        {/* Logo dot */}
-        <div
-          className="rounded-full flex items-center justify-center flex-shrink-0"
-          style={{ width: 34, height: 34, backgroundColor: "#1d6fd6" }}
-        >
-          <svg width="17" height="17" viewBox="0 0 20 20" fill="none">
-            <circle cx="10" cy="10" r="8" stroke="#fff" strokeWidth="1.6" fill="none" />
-            <path d="M6 10l2.5 2.5L14 7" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+        {/* Logo */}
+        <div className="h-20 w-full flex items-center justify-center">
+          <img
+            src="/images/logo.png"
+            alt="Kompkon logo"
+            className="h-full w-full  object-contain"
+          />
         </div>
-
-        {/* Brand name — hidden when collapsed */}
-        {open && (
-          <span className="font-semibold text-[15px] tracking-wide whitespace-nowrap" style={{ color: "#e8f0fe" }}>
-            {title?.text}
-          </span>
-        )}
       </ShadcnSidebarHeader>
 
       {/* ── Nav ── */}

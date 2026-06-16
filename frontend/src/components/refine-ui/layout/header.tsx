@@ -46,7 +46,7 @@ function DesktopHeader() {
     >
       <div className="flex flex-1 items-center gap-3">
         <div className="space-y-0.5">
-          <p className="text-md font-semibold text-muted-foreground">Welcome back, Aitrik Saha</p>
+          <p className="text-md font-semibold text-muted-foreground">Welcome back, <span className="text-foreground">Aitrik Saha</span></p>
         </div>
       </div>
       
