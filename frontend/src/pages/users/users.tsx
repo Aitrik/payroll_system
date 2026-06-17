@@ -199,7 +199,7 @@ const UsersPage = () => {
 
 
       <Card>
-        <CardHeader className="flex flex-col md:flex-row gap-3 justify-between items-center  border border-slate-200 p-4 shadow-sm">
+        <CardHeader className="flex flex-col md:flex-row gap-3 justify-between items-center">
           <SearchInput
             placeholder={t("pages.users.search", "Search users")}
             value={nameValue}

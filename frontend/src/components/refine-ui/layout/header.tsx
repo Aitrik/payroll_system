@@ -54,7 +54,7 @@ function DesktopHeader() {
         <Button variant="ghost" size="icon" className="rounded-full bg-card text-muted-foreground hover:bg-popover">
           <Bell className="h-5 w-5" />
         </Button>
-        <ThemeToggle className="h-10 w-10 rounded-full bg-card text-muted-foreground hover:bg-popover" />
+        {/* <ThemeToggle className="h-10 w-10 rounded-full bg-card text-muted-foreground hover:bg-popover" /> */}
         <UserDropdown />
       </div>
     </header>
