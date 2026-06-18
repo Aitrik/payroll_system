@@ -48,6 +48,7 @@ function SheetContent({
   className,
   children,
   side = "right",
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
@@ -69,6 +70,21 @@ function SheetContent({
             "data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom inset-x-0 bottom-0 h-auto border-t",
           className
         )}
+        onPointerDownOutside={(event) => {
+          const target = event.target as HTMLElement | null;
+
+          // Radix popper-based components (Select, DropdownMenu, Popover,
+          // Combobox) render their content in a separate portal outside the
+          // Sheet's DOM subtree. When that content closes via an outside
+          // click, Radix Dialog's dismissable-layer sees it as "outside the
+          // Sheet" too and closes the Sheet. Ignore those events here.
+          if (target?.closest("[data-radix-popper-content-wrapper]")) {
+            event.preventDefault();
+            return;
+          }
+
+          onPointerDownOutside?.(event);
+        }}
         {...props}
       >
         {children}

@@ -16,6 +16,12 @@ import { AddUserForm } from "@/components/refine-ui/form/add-user-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Eye, Plus, Pencil, Sparkles, Trash2 } from "lucide-react";
 import type { UserRecord } from "@/types/user";
+import {
+  Sheet,
+  SheetTrigger,
+  SheetContent,
+  SheetClose,
+} from "@/components/ui/sheet";
 
 const formatDate = (value?: string) => {
   if (!value) return "—";
@@ -178,22 +184,32 @@ const UsersPage = () => {
           "Browse and manage company users with fast filtering, sorting, and bulk actions."
         )}
         actions={
-          <Dialog open={isAddUserOpen} onOpenChange={setIsAddUserOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="bg-primary text-white shadow-lg shadow-sky-500/20">
+          <Sheet
+            open={isAddUserOpen}
+            onOpenChange={setIsAddUserOpen}
+          >
+            <SheetTrigger asChild>
+              <Button
+                size="sm"
+                className="bg-primary text-white shadow-lg shadow-sky-500/20"
+              >
                 <Plus className="h-4 w-4" />
                 {t("pages.users.create", "Add user")}
               </Button>
-            </DialogTrigger>
-            <DialogContent className="p-0 sm:max-w-md" showCloseButton={false}>
+            </SheetTrigger>
+
+            <SheetContent
+              side="right"
+              className="w-full sm:max-w-lg md:max-w-xl lg:max-w-2xl p-0"
+            >
               <AddUserForm
                 onCreated={() => {
                   table.refineCore.tableQuery?.refetch?.();
                   setIsAddUserOpen(false);
                 }}
               />
-            </DialogContent>
-          </Dialog>
+            </SheetContent>
+          </Sheet>
         }
       />
 
