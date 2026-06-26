@@ -225,7 +225,7 @@ export const SignUpForm = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="mt-1 h-11 w-full rounded-xl bg-gray-900 text-white font-semibold hover:bg-gray-800 active:scale-[0.98] transition-all disabled:opacity-60"
+              className="mt-1 h-11 w-full rounded-xl cursor-pointer bg-gray-900 text-white font-semibold hover:bg-gray-800 active:scale-[0.98] transition-all disabled:opacity-60"
             >
               {isLoading ? "Creating account…" : "Create Account"}
             </button>
