@@ -12,10 +12,11 @@ import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import {
   useActiveAuthProvider,
+  useGetIdentity,
   useLogout,
   useRefineOptions,
 } from "@refinedev/core";
-import { Bell, LogOutIcon, Search } from "lucide-react";
+import { Bell, LogOutIcon } from "lucide-react";
 
 export const Header = () => {
   const { isMobile } = useSidebar();
@@ -24,6 +25,8 @@ export const Header = () => {
 };
 
 function DesktopHeader() {
+  const { data: identity } = useGetIdentity<{ name?: string }>();
+
   return (
     <header
       className={cn(
@@ -46,7 +49,10 @@ function DesktopHeader() {
     >
       <div className="flex flex-1 items-center gap-3">
         <div className="space-y-0.5">
-          <p className="text-md font-semibold text-muted-foreground">Welcome back, <span className="text-foreground">Aitrik Saha</span></p>
+          <p className="text-md font-semibold text-muted-foreground">
+            Welcome back,{" "}
+            <span className="text-foreground">{identity?.name ?? "..."}</span>
+          </p>
         </div>
       </div>
       

@@ -12,6 +12,8 @@ import { AuthService } from "./auth/auth.service.js";
 import { AuthController } from "./auth/auth.controller.js";
 import { createAuthRouter, createProtectedAuthRouter } from "./auth/auth.routes.js";
 import { createHealthRouter } from "./common/routes/health.routes.js";
+import { createUsersRouter } from "./users/users.routes.js";
+import { createEmployeesRouter } from "./employees/employees.routes.js";
 
 export function createApp(env: Env, db: DbClient) {
   const app = express();
@@ -35,8 +37,10 @@ export function createApp(env: Env, db: DbClient) {
   const tenantMiddleware = createTenantMiddleware(db);
 
   app.use(createHealthRouter(db));
-  app.use("/auth", createAuthRouter(authController, env));
+  app.use("/auth", createAuthRouter(authController, env, db, authService));
   app.use("/auth", createProtectedAuthRouter(authController, authMiddleware, tenantMiddleware));
+  app.use("/users", createUsersRouter(db, env));
+  app.use("/employees", createEmployeesRouter(db, env));
 
   app.use(errorMiddleware);
 

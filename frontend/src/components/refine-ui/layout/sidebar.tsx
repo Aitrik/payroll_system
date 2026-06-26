@@ -2,7 +2,7 @@
 
 import React from "react";
 import { cn } from "@/lib/utils";
-import { useMenu, useRefineOptions, useLink, type TreeMenuItem } from "@refinedev/core";
+import { useMenu, useRefineOptions, useLink, useGetIdentity, type TreeMenuItem } from "@refinedev/core";
 import {
   Sidebar as ShadcnSidebar,
   SidebarContent as ShadcnSidebarContent,
@@ -38,6 +38,13 @@ function Sidebar() {
   const Link = useLink();
   const { title } = useRefineOptions();
   const { open } = useShadcnSidebar();
+  const { data: identity } = useGetIdentity<{ role?: string }>();
+  const role = identity?.role ?? "employee";
+
+  const visibleItems = menuItems.filter((item: TreeMenuItem) => {
+    const allowed = item.meta?.allowedRoles as string[] | undefined;
+    return !allowed || allowed.includes(role);
+  });
 
   return (
     <ShadcnSidebar
@@ -54,10 +61,10 @@ function Sidebar() {
       {/* ── Header ── */}
       <ShadcnSidebarHeader
         style={{ backgroundColor: "#112640 " }}
-        className="flex items-center gap-3 px-4 py-2.5 border-b border-[#1e3a5f]"
+        className="flex items-center gap-3 order-b border-[#1e3a5f]"
       >
         {/* Logo */}
-        <div className="h-20 w-full flex items-center justify-center">
+        <div className="w-full flex items-center justify-center">
           <img
             src="/images/logo.png"
             alt="Kompkon logo"
@@ -72,7 +79,7 @@ function Sidebar() {
         className="px-2 py-3 flex flex-col gap-0.5"
       >
         <SidebarMenu className="flex flex-col gap-2">
-          {menuItems.map((item: TreeMenuItem) => {
+          {visibleItems.map((item: TreeMenuItem) => {
             const isActive = item.key === selectedKey;
 
             const btnStyle: React.CSSProperties = isActive

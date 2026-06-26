@@ -3,28 +3,27 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useGetIdentity } from "@refinedev/core";
 
-type User = {
-  id: number;
-  firstName: string;
-  lastName: string;
-  fullName: string;
-  email: string;
+type Identity = {
+  name?: string;
+  email?: string;
   avatar?: string;
 };
 
 export function UserAvatar() {
-  const { data: user, isLoading: userIsLoading } = useGetIdentity<User>();
+  const { data: user, isLoading } = useGetIdentity<Identity>();
 
-  if (userIsLoading || !user) {
+  if (isLoading || !user) {
     return <Skeleton className={cn("h-10", "w-10", "rounded-full")} />;
   }
 
-  const { fullName, avatar } = user;
+  const displayName = user.name ?? user.email ?? "";
 
   return (
     <Avatar className={cn("h-10", "w-10")}>
-      {avatar && <AvatarImage src={avatar} alt={fullName} />}
-      <AvatarFallback>{getInitials(fullName)}</AvatarFallback>
+      {user.avatar && <AvatarImage src={user.avatar} alt={displayName} />}
+      <AvatarFallback className="bg-primary text-primary-foreground font-semibold">
+        {getInitials(displayName)}
+      </AvatarFallback>
     </Avatar>
   );
 }

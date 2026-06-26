@@ -18,6 +18,10 @@ const envSchema = z.object({
   AUTH_LOCKOUT_THRESHOLD: z.coerce.number().default(5),
   AUTH_LOCKOUT_DURATION_MS: z.coerce.number().default(900_000),
   LOG_LEVEL: z.string().default("info"),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_CALLBACK_URL: z.string().default("http://localhost:4000/auth/google/callback"),
+  FRONTEND_URL: z.string().default("http://localhost:5173"),
 });
 
 export type Env = z.infer<typeof envSchema>;

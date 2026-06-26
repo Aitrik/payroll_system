@@ -25,6 +25,26 @@ enum UserStatus {
   locked
 }
 
+enum Gender {
+  male
+  female
+  other
+}
+
+enum EmploymentType {
+  full_time
+  part_time
+  contract
+  intern
+}
+
+enum EmployeeStatus {
+  active
+  probation
+  on_leave
+  terminated
+}
+
 model Company {
   id        BigInt        @id @default(autoincrement())
   name      String
@@ -36,6 +56,7 @@ model Company {
   users          User[]
   refreshTokens  RefreshToken[]
   auditLogs      AuditLog[]
+  employees      Employee[]
 
   @@map("companies")
 }
@@ -99,4 +120,54 @@ model AuditLog {
 
   @@index([companyId, createdAt])
   @@map("audit_log")
+}
+
+model Employee {
+  id               BigInt         @id @default(autoincrement())
+  companyId        BigInt         @map("company_id")
+  employeeCode     String         @map("employee_code")
+  userId           BigInt?        @map("user_id")
+
+  firstName        String         @map("first_name")
+  lastName         String         @map("last_name")
+  dateOfBirth      DateTime?      @map("date_of_birth") @db.Date
+  gender           Gender?
+  phone            String?
+  personalEmail    String?        @map("personal_email")
+
+  addressLine1     String?        @map("address_line1")
+  city             String?
+  state            String?
+  pincode          String?
+
+  department       String?
+  designation      String?
+  employmentType   EmploymentType @default(full_time) @map("employment_type")
+  dateOfJoining    DateTime       @map("date_of_joining") @db.Date
+  dateOfLeaving    DateTime?      @map("date_of_leaving") @db.Date
+  status           EmployeeStatus @default(active)
+  managerId        BigInt?        @map("manager_id")
+
+  basicSalaryPaise BigInt         @default(0) @map("basic_salary_paise")
+
+  panNumber        String?        @map("pan_number")
+  aadhaarEnc       String?        @map("aadhaar_enc")
+  pfNumber         String?        @map("pf_number")
+  esiNumber        String?        @map("esi_number")
+
+  bankAccountEnc   String?        @map("bank_account_enc")
+  ifscCode         String?        @map("ifsc_code")
+  bankName         String?        @map("bank_name")
+
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  createdBy        BigInt?        @map("created_by")
+  updatedBy        BigInt?        @map("updated_by")
+
+  company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, employeeCode])
+  @@index([companyId])
+  @@index([companyId, status])
+  @@map("employees")
 }

@@ -1,243 +1,222 @@
 "use client";
 
 import { useState } from "react";
-
-import { CircleHelp } from "lucide-react";
-
-import { InputPassword } from "@/components/refine-ui/form/input-password";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
-import { cn } from "@/lib/utils";
+import { useSearchParams } from "react-router-dom";
+import { motion } from "motion/react";
+import { Eye, EyeOff, Circle, Chrome, AlertCircle } from "lucide-react";
 import { useLink, useLogin, useRefineOptions } from "@refinedev/core";
 
+const VIDEO_URL =
+  "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260506_081238_406ed0e3-5d83-436e-a512-0bbff7ec5b95.mp4";
+
+const OAUTH_ERRORS: Record<string, string> = {
+  google_not_registered:
+    "No account found for this Google email. Ask your admin to add you, or sign in with your password.",
+  google_cancelled: "Google sign-in was cancelled.",
+  google_failed: "Google sign-in failed. Please try again.",
+  account_inactive: "Your account is inactive. Contact your administrator.",
+};
+
+const fadeUp = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: { duration: 0.5 } } };
+const stagger = { show: { transition: { staggerChildren: 0.15, delayChildren: 0.2 } } };
+
+/* ── Sub-components ─────────────────────────────────────── */
+
+function StepItem({ number, text, active }: { number: number; text: string; active?: boolean }) {
+  return (
+    <div
+      className={`flex items-center gap-3 rounded-2xl px-4 py-3 border transition-all ${
+        active ? "bg-white text-black border-white" : "bg-[#1A1A1A] text-white border-transparent"
+      }`}
+    >
+      <span
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+          active ? "bg-black text-white" : "bg-white/10 text-white/40"
+        }`}
+      >
+        {number}
+      </span>
+      <span className="text-sm font-medium">{text}</span>
+    </div>
+  );
+}
+
+function SocialButton({ icon: Icon, label, onClick }: { icon: React.ElementType; label: string; onClick?: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 active:scale-[0.98]"
+    >
+      <Icon className="h-4 w-4" />
+      {label}
+    </button>
+  );
+}
+
+function InputGroup({
+  label,
+  placeholder,
+  type = "text",
+  value,
+  onChange,
+  required,
+  suffix,
+}: {
+  label: string;
+  placeholder: string;
+  type?: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  required?: boolean;
+  suffix?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="text-sm font-medium text-gray-700">{label}</label>
+      <div className="relative">
+        <input
+          type={type}
+          placeholder={placeholder}
+          value={value}
+          onChange={onChange}
+          required={required}
+          className="h-11 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/20 transition"
+        />
+        {suffix && <div className="absolute right-3 top-1/2 -translate-y-1/2">{suffix}</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ── Main Component ─────────────────────────────────────── */
+
 export const SignInForm = () => {
-  const [rememberMe, setRememberMe] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [searchParams] = useSearchParams();
 
   const Link = useLink();
-
-  const { title } = useRefineOptions();
-
   const { mutate: login } = useLogin();
 
-  const handleSignIn = async (e: React.FormEvent<HTMLFormElement>) => {
+  const oauthError = searchParams.get("error");
+  const oauthErrorMsg = oauthError ? (OAUTH_ERRORS[oauthError] ?? "Authentication failed. Please try again.") : null;
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    login({
-      email,
-      password,
-    });
-  };
-
-  const handleSignInWithGoogle = () => {
-    login({
-      providerName: "google",
-    });
-  };
-
-  const handleSignInWithGitHub = () => {
-    login({
-      providerName: "github",
-    });
+    login({ email, password });
   };
 
   return (
-    <div
-      className={cn(
-        "flex",
-        "flex-col",
-        "items-center",
-        "justify-center",
-        "px-6",
-        "py-8",
-        "min-h-svh"
-      )}
-    >
-      <div className={cn("flex", "items-center", "justify-center")}>
-        {title.icon && (
-          <div
-            className={cn("text-foreground", "[&>svg]:w-12", "[&>svg]:h-12")}
-          >
-            {title.icon}
+    <main className="flex min-h-screen w-full bg-black selection:bg-white/30 p-2 transition-all duration-500 lg:h-screen lg:overflow-hidden lg:p-4">
+      {/* ── Left Column ── */}
+      <motion.div
+        className="relative hidden w-[52%] flex-col items-center justify-end pb-32 px-12 rounded-3xl overflow-hidden shadow-2xl h-full lg:flex"
+        initial="hidden"
+        animate="show"
+        variants={stagger}
+      >
+        <video autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover">
+          <source src={VIDEO_URL} type="video/mp4" />
+        </video>
+
+        <div className="relative z-10 w-full max-w-xs space-y-8">
+          <motion.div variants={fadeUp} className="flex items-center gap-2 text-white">
+            <Circle className="h-5 w-5 fill-white text-white" />
+            <span className="text-xl font-semibold tracking-tight">Kompkon</span>
+          </motion.div>
+
+          <motion.div variants={fadeUp} className="space-y-2 text-white">
+            <h1 className="text-4xl font-medium tracking-tight whitespace-nowrap">Welcome Back</h1>
+            <p className="text-white/60 text-sm leading-relaxed px-4">
+              Sign in to manage your company's payroll seamlessly.
+            </p>
+          </motion.div>
+
+          <motion.div variants={fadeUp} className="space-y-2">
+            <StepItem number={1} text="Enter your credentials" active />
+            <StepItem number={2} text="Verify your identity" />
+            <StepItem number={3} text="Access your dashboard" />
+          </motion.div>
+        </div>
+      </motion.div>
+
+      {/* ── Right Column ── */}
+      <div className="flex flex-1 flex-col items-center justify-center py-12 lg:py-6 px-4 sm:px-12 lg:px-16 xl:px-24 overflow-y-auto lg:overflow-hidden">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.8, ease: "easeOut" }}
+          className="w-full max-w-xl space-y-8 lg:space-y-6 bg-white rounded-3xl p-8 sm:p-10 shadow-xl"
+        >
+      
+
+          {oauthErrorMsg && (
+            <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600">
+              <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+              <span>{oauthErrorMsg}</span>
+            </div>
+          )}
+
+          <SocialButton icon={Chrome} label="Continue with Google" onClick={() => login({ providerName: "google" })} />
+
+          <div className="relative flex items-center gap-4">
+            <div className="flex-1 border-t border-gray-100" />
+            <span className="bg-white px-4 text-xs font-medium uppercase tracking-widest text-gray-400">Or</span>
+            <div className="flex-1 border-t border-gray-100" />
           </div>
-        )}
-      </div>
 
-      <Card className={cn("sm:w-[456px]", "p-12", "mt-6")}>
-        <CardHeader className={cn("px-0")}>
-          <CardTitle
-            className={cn(
-              "text-blue-600",
-              "dark:text-blue-400",
-              "text-3xl",
-              "font-semibold"
-            )}
-          >
-            Sign in
-          </CardTitle>
-          <CardDescription
-            className={cn("text-muted-foreground", "font-medium")}
-          >
-            Welcome back
-          </CardDescription>
-        </CardHeader>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <InputGroup
+              label="Email"
+              placeholder="you@company.com"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <InputGroup
+              label="Password"
+              placeholder="Your password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              suffix={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="text-gray-400 hover:text-gray-600 transition"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              }
+            />
 
-        <Separator />
-
-        <CardContent className={cn("px-0")}>
-          <form onSubmit={handleSignIn}>
-            <div className={cn("flex", "flex-col", "gap-2")}>
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder=""
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div
-              className={cn("relative", "flex", "flex-col", "gap-2", "mt-6")}
-            >
-              <Label htmlFor="password">Password</Label>
-              <InputPassword
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-
-            <div
-              className={cn(
-                "flex items-center justify-between",
-                "flex-wrap",
-                "gap-2",
-                "mt-4"
-              )}
-            >
-              <div className={cn("flex items-center", "space-x-2")}>
-                <Checkbox
-                  id="remember"
-                  checked={rememberMe}
-                  onCheckedChange={(checked) =>
-                    setRememberMe(checked === "indeterminate" ? false : checked)
-                  }
-                />
-                <Label htmlFor="remember">Remember me</Label>
-              </div>
-              <Link
-                to="/forgot-password"
-                className={cn(
-                  "text-sm",
-                  "flex",
-                  "items-center",
-                  "gap-2",
-                  "text-primary hover:underline",
-                  "text-blue-600",
-                  "dark:text-blue-400"
-                )}
-              >
-                <span>Forgot password</span>
-                <CircleHelp className={cn("w-4", "h-4")} />
+            <div className="flex justify-end">
+              <Link to="/forgot-password" className="text-xs text-gray-400 hover:text-gray-700 transition">
+                Forgot password?
               </Link>
             </div>
 
-            <Button type="submit" size="lg" className={cn("w-full", "mt-6")}>
-              Sign in
-            </Button>
-
-            <div className={cn("flex", "items-center", "gap-4", "mt-6")}>
-              <Separator className={cn("flex-1")} />
-              <span className={cn("text-sm", "text-muted-foreground")}>or</span>
-              <Separator className={cn("flex-1")} />
-            </div>
-
-            <div className={cn("flex", "flex-col", "gap-4", "mt-6")}>
-              <p className={cn("text-sm", "font-medium")}>Sign in using</p>
-              <div className={cn("grid grid-cols-2", "gap-6")}>
-                <Button
-                  variant="outline"
-                  className={cn("flex", "items-center", "gap-2")}
-                  onClick={handleSignInWithGoogle}
-                  type="button"
-                >
-                  <svg
-                    width="21"
-                    height="20"
-                    viewBox="0 0 21 20"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <path
-                      d="M18.8375 8.63637C16.1151 8.63503 13.3926 8.6357 10.6702 8.63601C10.6705 9.76521 10.6688 10.8944 10.6708 12.0233C12.2475 12.0229 13.8242 12.0226 15.4005 12.0233C15.2178 13.1053 14.5747 14.0949 13.6628 14.704C13.0895 15.0895 12.4309 15.3397 11.7519 15.4586C11.0685 15.5752 10.3623 15.5902 9.68064 15.4522C8.9874 15.3138 8.32566 15.025 7.74838 14.6179C6.82531 13.9694 6.12086 13.0205 5.75916 11.9527C5.38931 10.8666 5.38659 9.65804 5.76085 8.57294C6.02053 7.80816 6.45275 7.10169 7.02054 6.52677C7.7209 5.80979 8.63145 5.29725 9.61248 5.08707C10.4525 4.90775 11.3383 4.94197 12.1607 5.19078C12.8597 5.40301 13.5041 5.78605 14.032 6.29013C14.5655 5.75959 15.0964 5.22602 15.629 4.6945C15.9083 4.4084 16.2019 4.13482 16.4724 3.84092C15.6636 3.09241 14.7154 2.49071 13.6794 2.11035C11.8143 1.42392 9.7108 1.40935 7.83312 2.05923C5.71711 2.78366 3.91535 4.36606 2.91636 6.36616C2.56856 7.05534 2.31463 7.79094 2.16209 8.54757C1.77834 10.4327 2.04582 12.4426 2.91533 14.1596C3.48044 15.2803 4.29063 16.2766 5.27339 17.0577C6.20055 17.797 7.28124 18.3431 8.42705 18.6479C9.87286 19.0357 11.4119 19.0269 12.8672 18.6957C14.1825 18.393 15.4269 17.7645 16.4205 16.8472C17.4707 15.882 18.2199 14.6105 18.6165 13.244C19.0491 11.7534 19.1088 10.1622 18.8375 8.63637Z"
-                      fill="currentColor"
-                    />
-                  </svg>
-
-                  <div>Google</div>
-                </Button>
-                <Button
-                  variant="outline"
-                  className={cn("flex", "items-center", "gap-2")}
-                  onClick={handleSignInWithGitHub}
-                  type="button"
-                >
-                  <svg
-                    width="21"
-                    height="20"
-                    viewBox="0 0 21 20"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      clipRule="evenodd"
-                      d="M10.5 1.25C5.66797 1.25 1.75 5.26563 1.75 10.2227C1.75 14.1875 4.25781 17.5469 7.73438 18.7344C8.17188 18.8164 8.33203 18.5391 8.33203 18.3008C8.33203 18.0859 8.32422 17.5234 8.32031 16.7734C5.88672 17.3164 5.37109 15.5703 5.37109 15.5703C4.97266 14.5352 4.39844 14.2578 4.39844 14.2578C3.60547 13.6992 4.45703 13.7109 4.45703 13.7109C5.33594 13.7734 5.79688 14.6367 5.79688 14.6367C6.57812 16.0078 7.84375 15.6133 8.34375 15.3828C8.42188 14.8047 8.64844 14.4062 8.89844 14.1836C6.95703 13.957 4.91406 13.1875 4.91406 9.75C4.91406 8.76953 5.25391 7.96875 5.8125 7.34375C5.72266 7.11719 5.42188 6.20312 5.89844 4.96875C5.89844 4.96875 6.63281 4.72656 8.30469 5.88672C9.00391 5.6875 9.75 5.58984 10.4961 5.58594C11.2383 5.58984 11.9883 5.6875 12.6875 5.88672C14.3594 4.72656 15.0898 4.96875 15.0898 4.96875C15.5664 6.20312 15.2656 7.11719 15.1758 7.34375C15.7344 7.97266 16.0742 8.77344 16.0742 9.75C16.0742 13.1953 14.0273 13.9531 12.0781 14.1758C12.3906 14.4531 12.6719 15 12.6719 15.8359C12.6719 17.0352 12.6602 18.0039 12.6602 18.2969C12.6602 18.5352 12.8164 18.8164 13.2617 18.7266C16.7461 17.543 19.25 14.1836 19.25 10.2227C19.25 5.26563 15.332 1.25 10.5 1.25Z"
-                      fill="currentColor"
-                    />
-                  </svg>
-                  <div>GitHub</div>
-                </Button>
-              </div>
-            </div>
-          </form>
-        </CardContent>
-
-        <Separator />
-
-        <CardFooter>
-          <div className={cn("w-full", "text-center text-sm")}>
-            <span className={cn("text-sm", "text-muted-foreground")}>
-              No account?{" "}
-            </span>
-            <Link
-              to="/register"
-              className={cn(
-                "text-green-600",
-                "dark:text-green-400",
-                "font-semibold",
-                "underline"
-              )}
+            <button
+              type="submit"
+              className="mt-4 py-2.5 w-full rounded-xl bg-gray-900 text-white font-semibold hover:bg-gray-800 active:scale-[0.98] transition-all"
             >
-              Sign up
+              Sign In
+            </button>
+          </form>
+
+          <p className="text-center text-sm text-gray-400">
+            No account?{" "}
+            <Link to="/register" className="font-semibold text-gray-900 hover:underline">
+              Create one
             </Link>
-          </div>
-        </CardFooter>
-      </Card>
-    </div>
+          </p>
+        </motion.div>
+      </div>
+    </main>
   );
 };
 

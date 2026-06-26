@@ -2,8 +2,11 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import type { AuthController } from "./auth.controller.js";
 import type { Env } from "../config/env.js";
+import type { DbClient } from "../common/database/prisma.js";
+import { createGoogleOAuthHandlers } from "./google.oauth.js";
+import type { AuthService } from "./auth.service.js";
 
-export function createAuthRouter(controller: AuthController, env: Env): Router {
+export function createAuthRouter(controller: AuthController, env: Env, db: DbClient, authService: AuthService): Router {
   const router = Router();
 
   const authLimiter = rateLimit({
@@ -22,6 +25,11 @@ export function createAuthRouter(controller: AuthController, env: Env): Router {
   router.post("/login", controller.login);
   router.post("/refresh", controller.refresh);
   router.post("/logout", controller.logout);
+
+  // Google OAuth (no rate limit — redirect flow, not brute-forceable)
+  const google = createGoogleOAuthHandlers(env, db, authService);
+  router.get("/google", google.authorize);
+  router.get("/google/callback", google.callback);
 
   return router;
 }

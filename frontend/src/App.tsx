@@ -1,20 +1,25 @@
-import { GitHubBanner, Refine, WelcomePage } from "@refinedev/core";
+import { Authenticated, Refine } from "@refinedev/core";
 import { DevtoolsPanel, DevtoolsProvider } from "@refinedev/devtools";
 import { RefineKbar, RefineKbarProvider } from "@refinedev/kbar";
-import Dashboard from "./pages/dashboard/dashboard";
-
 import routerProvider, {
+  CatchAllNavigate,
   DocumentTitleHandler,
+  NavigateToResource,
   UnsavedChangesNotifier,
 } from "@refinedev/react-router";
 import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
+
 import "./App.css";
 import { Toaster } from "./components/refine-ui/notification/toaster";
 import { useNotificationProvider } from "./components/refine-ui/notification/use-notification-provider";
 import { ThemeProvider } from "./components/refine-ui/theme/theme-provider";
-import { dataProvider } from "./providers/data";
-import { Home, Users, Wallet, CalendarDays, BarChart3, Settings2, DollarSign, User } from "lucide-react";
 import { Layout } from "./components/refine-ui/layout/layout";
+import { SignInForm } from "./components/refine-ui/form/sign-in-form";
+import { SignUpForm } from "./components/refine-ui/form/sign-up-form";
+import { authProvider } from "./providers/auth";
+import { dataProvider } from "./providers/data";
+
+import Dashboard from "./pages/dashboard/dashboard";
 import UsersPage from "./pages/users/users";
 import EmployeePage from "./pages/employee/employee";
 import AttendancePage from "./pages/attendance/attendance";
@@ -23,6 +28,17 @@ import PayrollCalendarPage from "./pages/payroll-calendar/payroll-calendar";
 import ReportAnalyticsPage from "./pages/report-analytics/report-analytics";
 import SettingsConfigurationPage from "./pages/settings-configuration/settings-configuration";
 
+import {
+  Home,
+  Users,
+  Wallet,
+  CalendarDays,
+  BarChart3,
+  Settings2,
+  DollarSign,
+  User,
+} from "lucide-react";
+
 function App() {
   return (
     <BrowserRouter>
@@ -30,6 +46,7 @@ function App() {
         <ThemeProvider>
           <DevtoolsProvider>
             <Refine
+              authProvider={authProvider}
               dataProvider={dataProvider}
               notificationProvider={useNotificationProvider()}
               routerProvider={routerProvider}
@@ -40,23 +57,28 @@ function App() {
                 title: { text: "Kompkons Payroll System", icon: <Wallet className="w-5 h-5" /> },
               }}
               resources={[
-                { name: "dashboard", list: "/", meta: { label: "Dashboard", icon: <Home /> } },
-                { name: "users", list: "/users", meta: { label: "Users", icon: <Users /> } },
-                { name: "employee", list: "/employee", meta: { label: "Employee", icon: <User /> } },
-                { name: "attendance", list: "/attendance", meta: { label: "Attendance", icon: <CalendarDays /> } },
-                { name: "payroll", list: "/payroll", meta: { label: "Payroll", icon: <DollarSign /> } },
-                { name: "payroll-calendar", list: "/payroll-calendar", meta: { label: "Payroll calendar", icon: <CalendarDays /> } },
-                { name: "report-analytics", list: "/report-analytics", meta: { label: "Report and Analytics", icon: <BarChart3 /> } },
-                { name: "settings-configuration", list: "/settings-configuration", meta: { label: "Settings & Configuration", icon: <Settings2 /> } },
+                { name: "dashboard", list: "/", meta: { label: "Dashboard", icon: <Home />, allowedRoles: ["company_admin", "hr", "employee"] } },
+                { name: "users", list: "/users", meta: { label: "Users", icon: <Users />, allowedRoles: ["company_admin"] } },
+                { name: "employee", list: "/employee", meta: { label: "Employee", icon: <User />, allowedRoles: ["company_admin", "hr"] } },
+                { name: "attendance", list: "/attendance", meta: { label: "Attendance", icon: <CalendarDays />, allowedRoles: ["company_admin", "hr", "employee"] } },
+                { name: "payroll", list: "/payroll", meta: { label: "Payroll", icon: <DollarSign />, allowedRoles: ["company_admin", "hr"] } },
+                { name: "payroll-calendar", list: "/payroll-calendar", meta: { label: "Payroll Calendar", icon: <CalendarDays />, allowedRoles: ["company_admin", "hr"] } },
+                { name: "report-analytics", list: "/report-analytics", meta: { label: "Reports & Analytics", icon: <BarChart3 />, allowedRoles: ["company_admin", "hr"] } },
+                { name: "settings-configuration", list: "/settings-configuration", meta: { label: "Settings", icon: <Settings2 />, allowedRoles: ["company_admin"] } },
               ]}
             >
               <Routes>
-                <Route element={
-                  <Layout>
-                    <Outlet />
-                  </Layout>
-                }>
-                  <Route path="/" element={<Dashboard />} />
+                {/* Protected routes — redirect to /login if not authenticated */}
+                <Route
+                  element={
+                    <Authenticated key="authenticated" fallback={<CatchAllNavigate to="/login" />}>
+                      <Layout>
+                        <Outlet />
+                      </Layout>
+                    </Authenticated>
+                  }
+                >
+                  <Route index element={<Dashboard />} />
                   <Route path="/users" element={<UsersPage />} />
                   <Route path="/employee" element={<EmployeePage />} />
                   <Route path="/attendance" element={<AttendancePage />} />
@@ -66,6 +88,17 @@ function App() {
                   <Route path="/settings-configuration" element={<SettingsConfigurationPage />} />
                 </Route>
 
+                {/* Public routes — redirect to / if already authenticated */}
+                <Route
+                  element={
+                    <Authenticated key="auth-pages" fallback={<Outlet />}>
+                      <NavigateToResource />
+                    </Authenticated>
+                  }
+                >
+                  <Route path="/login" element={<SignInForm />} />
+                  <Route path="/register" element={<SignUpForm />} />
+                </Route>
               </Routes>
 
               <Toaster />
@@ -76,7 +109,7 @@ function App() {
           </DevtoolsProvider>
         </ThemeProvider>
       </RefineKbarProvider>
-    </BrowserRouter >
+    </BrowserRouter>
   );
 }
 

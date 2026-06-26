@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, User } from "@prisma/client";
-import type { DbClient } from "../../common/database/prisma.js";
-import { withTenant, withBypassRls } from "../../common/database/prisma.js";
+import type { DbClient } from "../common/database/prisma.js";
+import { withTenant, withBypassRls } from "../common/database/prisma.js";
 
 export class AuthRepository {
   constructor(private readonly db: DbClient) {}

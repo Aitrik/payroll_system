@@ -15,25 +15,21 @@ type AddUserFormProps = {
 };
 
 const ROLE_OPTIONS = [
-  { value: "HR Admin", label: "HR Admin" },
-  { value: "Payroll Admin", label: "Payroll Admin" },
-  { value: "Manager", label: "Manager" },
-  { value: "Finance / Accounts", label: "Finance / Accounts" },
-  { value: "compliance", label: "Compliance Officer" },
-  { value: "System Administrator", label: "System Administrator" },
+  { value: "company_admin", label: "Company Admin" },
+  { value: "hr", label: "HR" },
+  { value: "employee", label: "Employee" },
 ];
 
 const STATUS_OPTIONS = [
   { value: "active", label: "Active" },
-  { value: "invited", label: "Invited" },
-  { value: "disabled", label: "Disabled" },
+  { value: "inactive", label: "Inactive" },
 ];
 
 export const AddUserForm: React.FC<AddUserFormProps> = ({ onCreated }) => {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("HR Admin");
+  const [role, setRole] = useState("hr");
   const [status, setStatus] = useState("active");
   const [password, setPassword] = useState("");
 
@@ -48,11 +44,12 @@ export const AddUserForm: React.FC<AddUserFormProps> = ({ onCreated }) => {
       {
         resource: "users",
         values: {
-          name: `${firstName} ${lastName}`.trim(),
+          firstName,
+          lastName,
           email,
           role,
           status,
-          password: password || undefined,
+          password,
         },
       },
       {
@@ -61,7 +58,7 @@ export const AddUserForm: React.FC<AddUserFormProps> = ({ onCreated }) => {
           setFirstName("");
           setLastName("");
           setEmail("");
-          setRole("User");
+          setRole("hr");
           setStatus("active");
           setPassword("");
           onCreated?.();

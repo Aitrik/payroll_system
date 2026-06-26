@@ -189,7 +189,7 @@ export class AuthService {
     return { user: this.toUserResponse(user) };
   }
 
-  private async issueTokens(companyId: bigint, userId: bigint, role: string) {
+  async issueTokens(companyId: bigint, userId: bigint, role: string) {
     const jti = AuthRepository.newRefreshJti();
     const accessToken = signAccessToken(this.env, {
       sub: userId.toString(),
