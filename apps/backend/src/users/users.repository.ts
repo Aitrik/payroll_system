@@ -36,7 +36,7 @@ export class UsersRepository {
     const sortField = SORTABLE.has(opts.sortField) ? opts.sortField : "name";
     const sortOrder: Prisma.SortOrder = opts.sortOrder === "desc" ? "desc" : "asc";
 
-    const orderBy: Prisma.UserOrderByWithRelationInput =
+    const orderBy: Prisma.UserOrderByWithRelationInput | Prisma.UserOrderByWithRelationInput[] =
       sortField === "name"
         ? [{ firstName: sortOrder }, { lastName: sortOrder }]
         : sortField === "created_at"
@@ -60,7 +60,7 @@ export class UsersRepository {
       const [users, total] = await Promise.all([
         tx.user.findMany({
           where,
-          orderBy: orderBy as any,
+          orderBy,
           skip,
           take: pageSize,
           select: {

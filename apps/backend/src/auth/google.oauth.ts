@@ -4,6 +4,7 @@ import type { DbClient } from "../common/database/prisma.js";
 import { withBypassRls } from "../common/database/prisma.js";
 import { setAuthCookies } from "../common/auth/cookies.js";
 import { AuthService } from "./auth.service.js";
+import { logger } from "../common/logger.js";
 
 function googleAuthUrl(env: Env): string {
   const params = new URLSearchParams({
@@ -30,14 +31,20 @@ async function exchangeCode(env: Env, code: string): Promise<{ email: string; gi
     }),
   });
 
-  if (!tokenRes.ok) throw new Error("Failed to exchange Google code");
+  if (!tokenRes.ok) {
+    const body = await tokenRes.text().catch(() => "");
+    throw new Error(`Failed to exchange Google code: ${tokenRes.status} ${body}`);
+  }
   const { access_token } = await tokenRes.json() as { access_token: string };
 
   const userRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
     headers: { Authorization: `Bearer ${access_token}` },
   });
 
-  if (!userRes.ok) throw new Error("Failed to fetch Google user info");
+  if (!userRes.ok) {
+    const body = await userRes.text().catch(() => "");
+    throw new Error(`Failed to fetch Google user info: ${userRes.status} ${body}`);
+  }
   return userRes.json() as Promise<{ email: string; given_name: string; family_name: string }>;
 }
 
@@ -84,7 +91,20 @@ export function createGoogleOAuthHandlers(env: Env, db: DbClient, authService: A
       const { accessToken, refreshToken } = await authService.issueTokens(user.companyId, user.id, user.role);
       setAuthCookies(env, res, accessToken, refreshToken);
       redirect(res, "/");
-    } catch {
+    } catch (err) {
+      logger.warn({ err }, "Google OAuth callback failed");
+      const message = err instanceof Error ? err.message : "Unknown Google OAuth error";
+
+      if (message.includes("Failed to exchange Google code")) {
+        redirect(res, "/login?error=google_exchange_failed");
+        return;
+      }
+
+      if (message.includes("Failed to fetch Google user info")) {
+        redirect(res, "/login?error=google_userinfo_failed");
+        return;
+      }
+
       redirect(res, "/login?error=google_failed");
     }
   };

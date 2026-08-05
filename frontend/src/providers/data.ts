@@ -6,7 +6,7 @@ const apiFetch = (path: string, options?: RequestInit) =>
 
 export const dataProvider: DataProvider = {
   getList: async ({ resource, pagination, filters, sorters }) => {
-    const page = pagination?.current ?? 1;
+    const page = (pagination as any)?.current ?? pagination?.currentPage ?? 1;
     const pageSize = pagination?.pageSize ?? 20;
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
 

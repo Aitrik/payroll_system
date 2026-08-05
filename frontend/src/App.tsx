@@ -24,6 +24,7 @@ import UsersPage from "./pages/users/users";
 import EmployeePage from "./pages/employee/employee";
 import AttendancePage from "./pages/attendance/attendance";
 import PayrollPage from "./pages/payroll/payroll";
+import SalaryStructurePage from "./pages/salary-structure/salary-structure";
 import PayrollCalendarPage from "./pages/payroll-calendar/payroll-calendar";
 import ReportAnalyticsPage from "./pages/report-analytics/report-analytics";
 import SettingsConfigurationPage from "./pages/settings-configuration/settings-configuration";
@@ -37,6 +38,7 @@ import {
   Settings2,
   DollarSign,
   User,
+  Layers,
 } from "lucide-react";
 
 function App() {
@@ -62,6 +64,7 @@ function App() {
                 { name: "employee", list: "/employee", meta: { label: "Employee", icon: <User />, allowedRoles: ["company_admin", "hr"] } },
                 { name: "attendance", list: "/attendance", meta: { label: "Attendance", icon: <CalendarDays />, allowedRoles: ["company_admin", "hr", "employee"] } },
                 { name: "payroll", list: "/payroll", meta: { label: "Payroll", icon: <DollarSign />, allowedRoles: ["company_admin", "hr"] } },
+                { name: "salary-structure", list: "/salary-structure", meta: { label: "Salary Structure", icon: <Layers />, allowedRoles: ["company_admin", "hr"] } },
                 { name: "payroll-calendar", list: "/payroll-calendar", meta: { label: "Payroll Calendar", icon: <CalendarDays />, allowedRoles: ["company_admin", "hr"] } },
                 { name: "report-analytics", list: "/report-analytics", meta: { label: "Reports & Analytics", icon: <BarChart3 />, allowedRoles: ["company_admin", "hr"] } },
                 { name: "settings-configuration", list: "/settings-configuration", meta: { label: "Settings", icon: <Settings2 />, allowedRoles: ["company_admin"] } },
@@ -83,6 +86,7 @@ function App() {
                   <Route path="/employee" element={<EmployeePage />} />
                   <Route path="/attendance" element={<AttendancePage />} />
                   <Route path="/payroll" element={<PayrollPage />} />
+                  <Route path="/salary-structure" element={<SalaryStructurePage />} />
                   <Route path="/payroll-calendar" element={<PayrollCalendarPage />} />
                   <Route path="/report-analytics" element={<ReportAnalyticsPage />} />
                   <Route path="/settings-configuration" element={<SettingsConfigurationPage />} />

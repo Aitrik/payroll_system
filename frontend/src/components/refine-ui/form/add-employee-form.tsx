@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useCreate, useNotification } from "@refinedev/core";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { SheetClose } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { API_URL } from "@/providers/constants";
 
 type Props = { onCreated?: () => void };
 
@@ -56,9 +57,31 @@ const Select = ({ value, onChange, options, placeholder }: {
   </select>
 );
 
+interface SalaryStructureOption { id: string; name: string; }
+
+async function apiFetch(path: string, opts?: RequestInit) {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...opts,
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) },
+  });
+  if (!res.ok) throw new Error(`API error ${res.status}`);
+  return res.json();
+}
+
 export const AddEmployeeForm: React.FC<Props> = ({ onCreated }) => {
   const { open } = useNotification();
   const { mutate: create, mutation } = useCreate();
+  const [structures, setStructures] = useState<SalaryStructureOption[]>([]);
+  const [salaryStructureId, setSalaryStructureId] = useState("");
+
+  useEffect(() => {
+    apiFetch("/salary-structure/structures").then((res) => {
+      setStructures((res.data ?? []).map((s: any) => ({ id: s.id, name: s.name })));
+      const def = (res.data ?? []).find((s: any) => s.isDefault);
+      if (def) setSalaryStructureId(def.id);
+    }).catch(() => {});
+  }, []);
 
   const [form, setForm] = useState({
     workEmail: "",
@@ -78,6 +101,7 @@ export const AddEmployeeForm: React.FC<Props> = ({ onCreated }) => {
     employmentType: "full_time",
     dateOfJoining: "",
     status: "active",
+    annualCtcRupees: "",
     basicSalaryRupees: "",
     panNumber: "",
     pfNumber: "",
@@ -104,13 +128,31 @@ export const AddEmployeeForm: React.FC<Props> = ({ onCreated }) => {
         resource: "employees",
         values: {
           ...form,
+          annualCtcRupees: form.annualCtcRupees ? parseInt(form.annualCtcRupees, 10) : 0,
           basicSalaryRupees: form.basicSalaryRupees ? parseInt(form.basicSalaryRupees, 10) : 0,
           gender: form.gender || undefined,
           dateOfBirth: form.dateOfBirth || undefined,
         },
       },
       {
-        onSuccess: () => {
+        onSuccess: async (data: any) => {
+          const employeeId = data?.data?.id ?? data?.id;
+          const ctc = parseInt(form.annualCtcRupees, 10);
+          if (employeeId && salaryStructureId && ctc > 0) {
+            try {
+              await apiFetch("/salary-structure/assignments", {
+                method: "POST",
+                body: JSON.stringify({
+                  employeeId: String(employeeId),
+                  salaryStructureId,
+                  annualCtcRupees: ctc,
+                  effectiveFrom: form.dateOfJoining || new Date().toISOString().slice(0, 10),
+                }),
+              });
+            } catch {
+              // assignment failure is non-fatal — employee was still created
+            }
+          }
           open?.({ type: "success", message: "Employee added", description: "The employee record was created successfully." });
           onCreated?.();
         },
@@ -227,15 +269,30 @@ export const AddEmployeeForm: React.FC<Props> = ({ onCreated }) => {
 
             {/* Salary & Compliance Tab */}
             <TabsContent value="salary" className="space-y-4 mt-0">
-              <Field label="Basic Salary (₹ / month)">
-                <Input
-                  type="number"
-                  min={0}
-                  value={form.basicSalaryRupees}
-                  onChange={set("basicSalaryRupees")}
-                  placeholder="50000"
-                />
-              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Annual CTC (₹)">
+                  <Input
+                    type="number"
+                    min={0}
+                    value={form.annualCtcRupees}
+                    onChange={set("annualCtcRupees")}
+                    placeholder="1200000"
+                  />
+                </Field>
+                <Field label="Salary Structure">
+                  <select
+                    value={salaryStructureId}
+                    onChange={(e) => setSalaryStructureId(e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                  >
+                    <option value="">None</option>
+                    {structures.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <p className="text-xs text-muted-foreground -mt-2">CTC and structure will be auto-assigned on employee creation.</p>
 
               <div className="grid grid-cols-2 gap-3">
                 <Field label="PAN Number">

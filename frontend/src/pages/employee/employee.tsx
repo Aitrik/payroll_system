@@ -2,19 +2,20 @@
 
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { flexRender } from "@tanstack/react-table";
 import { useTable } from "@refinedev/react-table";
 import type { HttpError } from "@refinedev/core";
-import { DataTable } from "@/components/refine-ui/data-table/data-table";
+import type { CrudFilter } from "@refinedev/core";
+import { DataTablePagination } from "@/components/refine-ui/data-table/data-table-pagination";
 import { PageHeader } from "@/components/refine-ui/pages/list-page";
-import { StatusBadge } from "@/components/refine-ui/ui/status-badge";
 import { SearchInput } from "@/components/refine-ui/ui/search-input";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Eye, Pencil } from "lucide-react";
+import { Loader2, Plus, Eye, Pencil } from "lucide-react";
 import { AddEmployeeForm } from "@/components/refine-ui/form/add-employee-form";
-import type { CrudFilter } from "@refinedev/core";
 
 type EmployeeRecord = {
   id: string;
@@ -57,7 +58,7 @@ const EmployeePage = () => {
         accessorKey: "employeeCode",
         header: () => <span>Emp Code</span>,
         cell: (info) => (
-          <span className="font-mono text-xs font-semibold text-primary">
+          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
             {String(info.getValue() ?? "—")}
           </span>
         ),
@@ -70,9 +71,9 @@ const EmployeePage = () => {
           const row = info.row.original;
           return (
             <div className="space-y-0.5">
-              <p className="font-semibold text-foreground">{String(info.getValue() ?? "—")}</p>
+              <p className="text-sm font-semibold text-slate-900">{String(info.getValue() ?? "—")}</p>
               {row.designation && (
-                <p className="text-xs text-muted-foreground">{row.designation}</p>
+                <p className="text-xs text-slate-400">{row.designation}</p>
               )}
             </div>
           );
@@ -82,7 +83,7 @@ const EmployeePage = () => {
         id: "department",
         accessorKey: "department",
         header: () => <span>Department</span>,
-        cell: (info) => <span className="text-sm">{String(info.getValue() ?? "—")}</span>,
+        cell: (info) => <span className="text-sm text-slate-600">{String(info.getValue() ?? "—")}</span>,
       },
       {
         id: "employmentType",
@@ -102,7 +103,7 @@ const EmployeePage = () => {
         accessorKey: "dateOfJoining",
         header: () => <span>Joined</span>,
         cell: (info) => (
-          <span className="text-sm text-muted-foreground">
+          <span className="text-sm text-slate-500">
             {formatDate(info.getValue() as string | undefined)}
           </span>
         ),
@@ -115,7 +116,7 @@ const EmployeePage = () => {
           const val = String(info.getValue() ?? "");
           return (
             <span
-              className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize tracking-wide ${STATUS_COLORS[val] ?? "bg-muted text-muted-foreground"}`}
+              className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize tracking-wide ${STATUS_COLORS[val] ?? "bg-slate-100 text-slate-600"}`}
             >
               {val.replace("_", " ")}
             </span>
@@ -151,6 +152,11 @@ const EmployeePage = () => {
     columns,
   });
 
+  const isLoading = table.refineCore.tableQuery.isLoading;
+  const rows = table.reactTable.getRowModel().rows;
+  const headerGroups = table.reactTable.getHeaderGroups();
+  const colCount = table.reactTable.getAllLeafColumns().length;
+
   const searchValue = filterField(table.refineCore.filters, "search");
 
   const updateSearch = (value: string) => {
@@ -184,20 +190,77 @@ const EmployeePage = () => {
         }
       />
 
-      <Card>
-        <CardHeader className="flex flex-col md:flex-row gap-3 justify-between items-center">
+      <Card className="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+        {/* search bar */}
+        <div className="border-b border-slate-100 px-5 py-4">
           <SearchInput
             placeholder="Search by name, code, department…"
             value={searchValue}
             onChange={(e) => updateSearch(e.target.value)}
-            className="flex-1"
           />
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg shadow-slate-200/50">
-            <DataTable table={table} />
+        </div>
+
+        {/* table */}
+        <div className="w-full overflow-x-auto">
+          <Table>
+            <TableHeader>
+              {headerGroups.map((hg) => (
+                <TableRow key={hg.id} className="bg-slate-50 hover:bg-slate-50">
+                  {hg.headers.map((header) => (
+                    <TableHead
+                      key={header.id}
+                      className="text-xs font-semibold uppercase tracking-wider text-slate-500"
+                    >
+                      {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={colCount} className="py-20">
+                    <div className="flex items-center justify-center gap-2 text-sm text-slate-400">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Loading employees…
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={colCount} className="py-20 text-center text-sm text-slate-500">
+                    No employees found.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                rows.map((row) => (
+                  <TableRow key={row.original?.id ?? row.id} className="hover:bg-slate-50/70 transition-colors">
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {/* pagination */}
+        {!isLoading && rows.length > 0 && (
+          <div className="border-t border-slate-100 bg-slate-50 px-5 py-3">
+            <DataTablePagination
+              currentPage={table.refineCore.currentPage}
+              pageCount={table.refineCore.pageCount}
+              setCurrentPage={table.refineCore.setCurrentPage}
+              pageSize={table.refineCore.pageSize}
+              setPageSize={table.refineCore.setPageSize}
+              total={table.refineCore.tableQuery.data?.total}
+            />
           </div>
-        </CardContent>
+        )}
       </Card>
     </div>
   );

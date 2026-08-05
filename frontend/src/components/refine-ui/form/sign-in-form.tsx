@@ -13,6 +13,8 @@ const OAUTH_ERRORS: Record<string, string> = {
   google_not_registered:
     "No account found for this Google email. Ask your admin to add you, or sign in with your password.",
   google_cancelled: "Google sign-in was cancelled.",
+  google_exchange_failed: "Google could not complete the sign-in handshake. The client ID, secret, or redirect URI is likely misconfigured.",
+  google_userinfo_failed: "Google returned a token, but the profile lookup failed. This is usually a Google API or network problem.",
   google_failed: "Google sign-in failed. Please try again.",
   account_inactive: "Your account is inactive. Contact your administrator.",
 };
@@ -57,7 +59,6 @@ function StepItem({
 }
 
 function SocialButton({
-  icon: Icon,
   label,
   onClick,
 }: {

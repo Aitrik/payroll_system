@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { DbClient } from "../common/database/prisma.js";
+import type { DbClient } from "../database/prisma.js";
 
 export function createHealthRouter(db: DbClient): Router {
   const router = Router();

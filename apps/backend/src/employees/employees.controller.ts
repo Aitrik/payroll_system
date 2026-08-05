@@ -24,6 +24,7 @@ const createEmployeeSchema = z.object({
   dateOfJoining: z.string(),
   status: z.enum(["active", "probation", "on_leave", "terminated"]).default("active"),
   basicSalaryRupees: z.number().int().nonnegative().default(0),
+  annualCtcRupees: z.number().int().nonnegative().default(0),
   panNumber: z.string().optional(),
   pfNumber: z.string().optional(),
   esiNumber: z.string().optional(),
@@ -52,6 +53,7 @@ function serializeEmployee(e: any) {
     state: e.state ?? null,
     pincode: e.pincode ?? null,
     basicSalaryRupees: Number(e.basicSalaryPaise) / 100,
+    annualCtcRupees: Number(e.annualCtcPaise) / 100,
     panNumber: e.panNumber ?? null,
     pfNumber: e.pfNumber ?? null,
     esiNumber: e.esiNumber ?? null,
@@ -94,7 +96,7 @@ export class EmployeesController {
     const ctx = getRequestContext();
     if (!ctx?.companyId) throw new UnauthorizedError("Not authenticated");
 
-    const id = BigInt(req.params.id);
+    const id = BigInt(String(req.params.id));
     const employee = await this.repo.getOne(ctx.companyId, id);
     if (!employee) { res.status(404).json({ error: { code: "NOT_FOUND", message: "Employee not found" } }); return; }
 
@@ -128,6 +130,7 @@ export class EmployeesController {
       dateOfJoining: new Date(body.dateOfJoining),
       status: body.status as EmployeeStatus,
       basicSalaryPaise: BigInt(body.basicSalaryRupees * 100),
+      annualCtcPaise: BigInt(body.annualCtcRupees * 100),
       panNumber: body.panNumber || undefined,
       pfNumber: body.pfNumber || undefined,
       esiNumber: body.esiNumber || undefined,
@@ -142,7 +145,7 @@ export class EmployeesController {
     const ctx = getRequestContext();
     if (!ctx?.companyId || !ctx.userId) throw new UnauthorizedError("Not authenticated");
 
-    const id = BigInt(req.params.id);
+    const id = BigInt(String(req.params.id));
     const body = createEmployeeSchema.partial().parse(req.body);
 
     const employee = await this.repo.update(ctx.companyId, id, ctx.userId, {
@@ -168,6 +171,8 @@ export class EmployeesController {
       ...(body.ifscCode !== undefined ? { ifscCode: body.ifscCode || undefined } : {}),
       ...(body.bankName !== undefined ? { bankName: body.bankName || undefined } : {}),
     });
+
+    if (!employee) { res.status(404).json({ error: { code: "NOT_FOUND", message: "Employee not found" } }); return; }
 
     res.json(serializeEmployee(employee));
   };

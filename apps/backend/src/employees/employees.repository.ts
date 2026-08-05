@@ -35,6 +35,7 @@ export interface CreateEmployeeOptions {
   dateOfJoining: Date;
   status: EmployeeStatus;
   basicSalaryPaise: bigint;
+  annualCtcPaise: bigint;
   panNumber?: string;
   pfNumber?: string;
   esiNumber?: string;
@@ -63,6 +64,7 @@ const SELECT = {
   state: true,
   pincode: true,
   basicSalaryPaise: true,
+  annualCtcPaise: true,
   panNumber: true,
   pfNumber: true,
   esiNumber: true,
@@ -81,7 +83,7 @@ export class EmployeesRepository {
     const sortField = SORTABLE.has(opts.sortField) ? opts.sortField : "employeeCode";
     const sortOrder: Prisma.SortOrder = opts.sortOrder === "desc" ? "desc" : "asc";
 
-    const orderBy: Prisma.EmployeeOrderByWithRelationInput =
+    const orderBy: Prisma.EmployeeOrderByWithRelationInput | Prisma.EmployeeOrderByWithRelationInput[] =
       sortField === "name"
         ? [{ firstName: sortOrder }, { lastName: sortOrder }]
         : sortField === "created_at"
@@ -89,6 +91,7 @@ export class EmployeesRepository {
           : ({ [sortField]: sortOrder } as Prisma.EmployeeOrderByWithRelationInput);
 
     const where: Prisma.EmployeeWhereInput = {
+      companyId,
       ...(search
         ? {
             OR: [
@@ -106,7 +109,7 @@ export class EmployeesRepository {
 
     return withTenant(this.db, companyId, async (tx) => {
       const [employees, total] = await Promise.all([
-        tx.employee.findMany({ where, orderBy: orderBy as any, skip, take: pageSize, select: SELECT }),
+        tx.employee.findMany({ where, orderBy, skip, take: pageSize, select: SELECT }),
         tx.employee.count({ where }),
       ]);
       return { employees, total };
@@ -115,7 +118,7 @@ export class EmployeesRepository {
 
   async getOne(companyId: bigint, id: bigint) {
     return withTenant(this.db, companyId, async (tx) => {
-      return tx.employee.findFirst({ where: { id }, select: SELECT });
+      return tx.employee.findFirst({ where: { id, companyId }, select: SELECT });
     });
   }
 
@@ -123,7 +126,7 @@ export class EmployeesRepository {
     const passwordHash = await hashPassword(opts.password);
 
     return withTenant(this.db, opts.companyId, async (tx) => {
-      const count = await tx.employee.count();
+      const count = await tx.employee.count({ where: { companyId: opts.companyId } });
       const employeeCode = `EMP${String(count + 1).padStart(3, "0")}`;
 
       // Create portal user account first
@@ -163,6 +166,7 @@ export class EmployeesRepository {
           dateOfJoining: opts.dateOfJoining,
           status: opts.status,
           basicSalaryPaise: opts.basicSalaryPaise,
+          annualCtcPaise: opts.annualCtcPaise,
           panNumber: opts.panNumber,
           pfNumber: opts.pfNumber,
           esiNumber: opts.esiNumber,
@@ -177,8 +181,15 @@ export class EmployeesRepository {
 
   async update(companyId: bigint, id: bigint, updatedBy: bigint, data: Partial<Omit<CreateEmployeeOptions, "companyId" | "createdBy">>) {
     return withTenant(this.db, companyId, async (tx) => {
+      const employee = await tx.employee.findFirst({
+        where: { id, companyId },
+        select: { id: true },
+      });
+
+      if (!employee) return null;
+
       return tx.employee.update({
-        where: { id },
+        where: { id: employee.id },
         data: { ...data, updatedBy },
         select: SELECT,
       });

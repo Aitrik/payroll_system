@@ -45,6 +45,25 @@ enum EmployeeStatus {
   terminated
 }
 
+enum PayrollRunStatus {
+  generated
+  locked
+}
+
+enum SalaryComponentType {
+  earning
+  deduction
+}
+
+enum SalaryCalculationType {
+  flat
+  pct_of_basic
+  pct_of_ctc
+  pct_of_gross
+  residual
+  statutory_pf
+}
+
 model Company {
   id        BigInt        @id @default(autoincrement())
   name      String
@@ -53,10 +72,17 @@ model Company {
   createdAt DateTime      @default(now()) @map("created_at")
   updatedAt DateTime      @updatedAt @map("updated_at")
 
-  users          User[]
-  refreshTokens  RefreshToken[]
-  auditLogs      AuditLog[]
-  employees      Employee[]
+  users                    User[]
+  refreshTokens            RefreshToken[]
+  auditLogs                AuditLog[]
+  employees                Employee[]
+  payrollRuns              PayrollRun[]
+  payrollRunLines          PayrollRunLine[]
+  salaryComponents         SalaryComponent[]
+  salaryStructures         SalaryStructure[]
+  salaryStructureComponents SalaryStructureComponent[]
+  employeeSalaryAssignments EmployeeSalaryAssignment[]
+  payrollLineSalaryComponents PayrollLineSalaryComponent[]
 
   @@map("companies")
 }
@@ -149,6 +175,7 @@ model Employee {
   managerId        BigInt?        @map("manager_id")
 
   basicSalaryPaise BigInt         @default(0) @map("basic_salary_paise")
+  annualCtcPaise   BigInt         @default(0) @map("annual_ctc_paise")
 
   panNumber        String?        @map("pan_number")
   aadhaarEnc       String?        @map("aadhaar_enc")
@@ -164,10 +191,153 @@ model Employee {
   createdBy        BigInt?        @map("created_by")
   updatedBy        BigInt?        @map("updated_by")
 
-  company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company                   Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  salaryAssignments         EmployeeSalaryAssignment[]
 
   @@unique([companyId, employeeCode])
   @@index([companyId])
   @@index([companyId, status])
   @@map("employees")
+}
+
+model PayrollRun {
+  id                   BigInt           @id @default(autoincrement())
+  companyId            BigInt           @map("company_id")
+  financialYear        String           @map("financial_year")
+  period               String
+  status               PayrollRunStatus @default(generated)
+  generatedAt          DateTime         @default(now()) @map("generated_at")
+  generatedBy          BigInt?          @map("generated_by")
+  employeeCount        Int              @default(0) @map("employee_count")
+  totalGrossPaise      BigInt           @default(0) @map("total_gross_paise")
+  totalDeductionsPaise BigInt           @default(0) @map("total_deductions_paise")
+  totalNetPaise        BigInt           @default(0) @map("total_net_paise")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  company Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lines   PayrollRunLine[]
+
+  @@unique([companyId, financialYear, period])
+  @@index([companyId, period])
+  @@index([companyId, generatedAt])
+  @@map("payroll_runs")
+}
+
+model PayrollRunLine {
+  id               BigInt   @id @default(autoincrement())
+  companyId        BigInt   @map("company_id")
+  payrollRunId     BigInt   @map("payroll_run_id")
+  employeeId       BigInt   @map("employee_id")
+  employeeCode     String   @map("employee_code")
+  employeeName     String   @map("employee_name")
+  department       String?
+  designation      String?
+  basicSalaryPaise BigInt   @default(0) @map("basic_salary_paise")
+  grossSalaryPaise BigInt   @default(0) @map("gross_salary_paise")
+  deductionsPaise  BigInt   @default(0) @map("deductions_paise")
+  netSalaryPaise   BigInt   @default(0) @map("net_salary_paise")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  company          Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  run              PayrollRun                   @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  salaryComponents PayrollLineSalaryComponent[]
+
+  @@index([companyId, payrollRunId])
+  @@index([companyId, employeeId])
+  @@map("payroll_run_lines")
+}
+
+model SalaryComponent {
+  id              BigInt                @id @default(autoincrement())
+  companyId       BigInt                @map("company_id")
+  name            String
+  code            String
+  type            SalaryComponentType
+  calculationType SalaryCalculationType @map("calculation_type")
+  defaultValue    Decimal               @default(0) @map("default_value") @db.Decimal(15, 4)
+  displayOrder    Int                   @default(0) @map("display_order")
+  isActive        Boolean               @default(true) @map("is_active")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  company         Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  structureItems  SalaryStructureComponent[]
+  lineComponents  PayrollLineSalaryComponent[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@map("salary_components")
+}
+
+model SalaryStructure {
+  id          BigInt    @id @default(autoincrement())
+  companyId   BigInt    @map("company_id")
+  name        String
+  isDefault   Boolean   @default(false) @map("is_default")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  company     Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  components  SalaryStructureComponent[]
+  assignments EmployeeSalaryAssignment[]
+
+  @@index([companyId])
+  @@map("salary_structures")
+}
+
+model SalaryStructureComponent {
+  id                BigInt          @id @default(autoincrement())
+  companyId         BigInt          @map("company_id")
+  salaryStructureId BigInt          @map("salary_structure_id")
+  salaryComponentId BigInt          @map("salary_component_id")
+  valueOverride     Decimal?        @map("value_override") @db.Decimal(15, 4)
+  displayOrder      Int             @default(0) @map("display_order")
+
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  structure SalaryStructure @relation(fields: [salaryStructureId], references: [id], onDelete: Cascade)
+  component SalaryComponent @relation(fields: [salaryComponentId], references: [id])
+
+  @@unique([salaryStructureId, salaryComponentId])
+  @@index([companyId])
+  @@map("salary_structure_components")
+}
+
+model EmployeeSalaryAssignment {
+  id                BigInt    @id @default(autoincrement())
+  companyId         BigInt    @map("company_id")
+  employeeId        BigInt    @map("employee_id")
+  salaryStructureId BigInt    @map("salary_structure_id")
+  annualCtcPaise    BigInt    @map("annual_ctc_paise")
+  effectiveFrom     DateTime  @map("effective_from") @db.Date
+  effectiveTo       DateTime? @map("effective_to") @db.Date
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  structure SalaryStructure @relation(fields: [salaryStructureId], references: [id])
+
+  @@index([companyId, employeeId])
+  @@map("employee_salary_assignments")
+}
+
+model PayrollLineSalaryComponent {
+  id             BigInt              @id @default(autoincrement())
+  companyId      BigInt              @map("company_id")
+  payrollLineId  BigInt              @map("payroll_line_id")
+  componentId    BigInt              @map("component_id")
+  componentName  String              @map("component_name")
+  componentCode  String              @map("component_code")
+  componentType  SalaryComponentType @map("component_type")
+  amountPaise    BigInt              @default(0) @map("amount_paise")
+
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payrollLine PayrollRunLine  @relation(fields: [payrollLineId], references: [id], onDelete: Cascade)
+  component   SalaryComponent @relation(fields: [componentId], references: [id])
+
+  @@index([payrollLineId])
+  @@index([companyId])
+  @@map("payroll_line_salary_components")
 }
