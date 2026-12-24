@@ -6,6 +6,7 @@ import { Page } from "@/shared/components/page";
 import { Panel } from "@/shared/components/panel";
 import { SegmentedControl } from "@/shared/components/segmented-control";
 import { useUiStore, type Theme } from "@/store/ui.store";
+import { CompanyAddressPanel } from "../components/company-address-panel";
 import { CompanyLogoPanel } from "../components/company-logo-panel";
 import { MfaPanel } from "../components/mfa-panel";
 import { PasswordPanel } from "../components/password-panel";
@@ -33,7 +34,12 @@ export default function SettingsPage() {
             ]}
           />
         </Panel>
-        {can("company.manage") && <CompanyLogoPanel />}
+        {can("company.manage") && (
+          <>
+            <CompanyLogoPanel />
+            <CompanyAddressPanel />
+          </>
+        )}
         <PasswordPanel />
         <MfaPanel />
         {can("payroll.settings") && <DeductionSettingsPanel />}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { amountInWords } from "./amount-in-words.ts";
 import { toExcelRows } from "./excel.ts";
 import { formatRupees, formatRupeesShort, initials, todayIso } from "./format.ts";
 import { financialYearOf, formatPeriod } from "./period.ts";
@@ -14,6 +15,15 @@ test("short amounts use Indian units", () => {
 test("rupees use Indian grouping and keep paise", () => {
   assert.equal(formatRupees(1234567), "₹12,34,567");
   assert.equal(formatRupees(48200.5), "₹48,200.50");
+});
+
+test("amounts in words use lakh and crore", () => {
+  assert.equal(amountInWords(0), "Rupees Zero Only");
+  assert.equal(amountInWords(17600), "Rupees Seventeen Thousand Six Hundred Only");
+  assert.equal(amountInWords(125419.05), "Rupees One Lakh Twenty Five Thousand Four Hundred Nineteen and Five Paise Only");
+  assert.equal(amountInWords(1_10_00_00_040), "Rupees One Hundred Ten Crore Forty Only");
+  assert.equal(amountInWords(0.5), "Rupees Zero and Fifty Paise Only");
+  assert.equal(amountInWords(-20.999), "Minus Rupees Twenty One Only");
 });
 
 test("the financial year starts in April", () => {

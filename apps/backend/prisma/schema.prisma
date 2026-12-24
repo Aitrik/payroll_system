@@ -71,6 +71,8 @@ model Company {
   timezone  String        @default("Asia/Kolkata")
   /// A small PNG as a data URL.
   logo      String?
+  /// Up to 4 lines, printed on payslips.
+  address   String?
   /// Which deductions this company makes. All off until an admin chooses.
   esiEnabled           Boolean   @default(false) @map("esi_enabled")
   tdsEnabled           Boolean   @default(false) @map("tds_enabled")

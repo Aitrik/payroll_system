@@ -4,7 +4,7 @@ import type { DbClient } from "../common/database/prisma.js";
 import { withTenant, withBypassRls } from "../common/database/prisma.js";
 import { addStarterSalaries } from "../salary-structure/starter-salaries.js";
 
-const WITH_COMPANY = { company: { select: { name: true, logo: true } } } satisfies Prisma.UserInclude;
+const WITH_COMPANY = { company: { select: { name: true, logo: true, address: true } } } satisfies Prisma.UserInclude;
 
 export class AuthRepository {
   constructor(private readonly db: DbClient) {}

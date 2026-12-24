@@ -80,12 +80,12 @@ export function useDeletePayroll() {
 }
 
 export function useDownloadPayslips() {
-  const { companyLogo } = useCurrentUser();
+  const { companyLogo, companyAddress } = useCurrentUser();
   return useMutation({
     mutationFn: async ({ run, lines }: { run: PayslipRun; lines: PayrollLine[] }) => {
       // The PDF library is large, so it loads only when it's needed.
       const { downloadPayslips } = await import("../service/payslip-pdf");
-      downloadPayslips(run, lines, companyLogo);
+      await downloadPayslips(run, lines, { logo: companyLogo, address: companyAddress });
     },
   });
 }

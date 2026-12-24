@@ -12,9 +12,9 @@ Payroll, employee records and client work for Indian companies. Many companies c
 | **Salaries** | Salary structures from a yearly CTC, or a monthly Basic only; each with or without PF |
 | **Payroll** | Monthly runs with part-month pay, unpaid leave, bonuses, overtime, advances, fines and reimbursements |
 | **Deductions** | PF, ESI, professional tax and income tax (TDS) |
-| **Payslips** | PDF with the company's logo; employees see their own once a payroll is confirmed |
+| **Payslips** | PDF with the company's logo and address; employees see their own once a payroll is confirmed |
 | **Client work** | Clients, projects, domains and VMs, with reminders before a renewal |
-| **Company** | Own logo, portal users, password resets, two-step sign-in, light and dark mode |
+| **Company** | Own logo and address, portal users, password resets, two-step sign-in, light and dark mode |
 
 Every table can be sorted and exported to Excel.
 
@@ -99,7 +99,7 @@ GET  /auth/google/callback  →  exchanges code → finds user by email → sets
 ### Role-Based Access
 | Role | Access |
 |---|---|
-| `company_admin` | Everything, including confirming payroll, deduction settings, the logo, portal users and client work |
+| `company_admin` | Everything, including confirming payroll, deduction settings, the logo and address, portal users and client work |
 | `hr` | Departments, employees and their logins, salary structures, and preparing payroll (not confirming it) |
 | `employee` | Own payslips |
 
@@ -300,7 +300,7 @@ docker logs payroll-postgres
 | POST | `/auth/login` | Public | Login with email + password |
 | POST | `/auth/logout` | Public | End the session and clear its cookies |
 | POST | `/auth/refresh` | Public | Rotate refresh token |
-| GET | `/auth/me` | Protected | The signed-in user, with their company's name and logo |
+| GET | `/auth/me` | Protected | The signed-in user, with their company's name, logo and address |
 | POST | `/auth/change-password` | Protected | Change your own password; ends your other sessions |
 | GET | `/auth/google` | Public | Start Google OAuth flow |
 | GET | `/auth/google/callback` | Public | Google OAuth callback |
@@ -319,6 +319,7 @@ docker logs payroll-postgres
 | Method | Path | Description |
 |---|---|---|
 | PUT | `/company/logo` | Save the logo as a small PNG data URL, or `null` to remove it (admin). Everyone reads it from `/auth/me` |
+| PUT | `/company/address` | Save the address printed on payslips, up to 4 lines (admin). An empty one removes it |
 
 ### Departments (`/departments`)
 | Method | Path | Description |

@@ -264,7 +264,7 @@ export class AuthService {
     lastName: string;
     role: string;
     companyId: bigint;
-    company: { name: string; logo: string | null };
+    company: { name: string; logo: string | null; address: string | null };
     mfaEnabled: boolean;
     mustChangePassword: boolean;
   }) {
@@ -277,6 +277,7 @@ export class AuthService {
       companyId: user.companyId.toString(),
       companyName: user.company.name,
       companyLogo: user.company.logo,
+      companyAddress: user.company.address,
       mfaEnabled: user.mfaEnabled,
       mustChangePassword: user.mustChangePassword,
     };

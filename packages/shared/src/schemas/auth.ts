@@ -48,6 +48,7 @@ export interface AuthUserResponse {
   companyName: string;
   /** A small PNG as a data URL. */
   companyLogo: string | null;
+  companyAddress: string | null;
   mfaEnabled: boolean;
 }
 

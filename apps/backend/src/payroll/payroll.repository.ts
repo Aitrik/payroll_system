@@ -2,6 +2,7 @@ import type { PayAdjustmentKind, Prisma } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../common/errors/app-error.js";
+import { unsealPrivate } from "../employees/private-fields.js";
 import type { Adjustment } from "./adjustments.js";
 import { esiPeriodStart } from "./deductions/esi.js";
 import { isTaxed } from "./deductions/income-tax.js";
@@ -92,14 +93,23 @@ const RUN_DETAIL_SELECT = {
 /** One payslip with what its header needs. Never the run's totals: those are other people's pay. */
 const OWN_PAYSLIP_SELECT = {
   ...LINE_SELECT,
+  employeeId: true,
   company: { select: { name: true } },
   run: { select: { publicId: true, period: true, financialYear: true, status: true, generatedAt: true } },
 } satisfies Prisma.PayrollRunLineSelect;
-export type OwnPayslip = Prisma.PayrollRunLineGetPayload<{ select: typeof OWN_PAYSLIP_SELECT }>;
+type StoredPayslip = Prisma.PayrollRunLineGetPayload<{ select: typeof OWN_PAYSLIP_SELECT }>;
+
+/** Printed on payslips. Read from the employee record, so it is up to date rather than as it was that month. */
+const PAYSLIP_EMPLOYEE_SELECT = {
+  dateOfJoining: true, panNumber: true, pfNumber: true, esiNumber: true, bankName: true,
+} satisfies Prisma.EmployeeSelect;
+export type PayslipEmployee = Prisma.EmployeeGetPayload<{ select: typeof PAYSLIP_EMPLOYEE_SELECT }>;
+export type OwnPayslip = StoredPayslip & { employee?: PayslipEmployee };
 
 type StoredRun = Prisma.PayrollRunGetPayload<{ select: typeof RUN_DETAIL_SELECT }>;
-/** A run with the one-off items behind it, each matched to its payslip. */
-export type RunDetail = StoredRun & {
+/** A run with its employees' details, and the one-off items behind it matched to their payslips. */
+export type RunDetail = Omit<StoredRun, "lines"> & {
+  lines: (StoredRun["lines"][number] & { employee?: PayslipEmployee })[];
   adjustments: { lineId: bigint; kind: PayAdjustmentKind; label: string | null; amountPaise: bigint }[];
 };
 
@@ -128,7 +138,8 @@ function assertFinancialYear(financialYear: string, monthStart: Date) {
 }
 
 export class PayrollRepository {
-  constructor(private readonly db: DbClient) {}
+  /** The key reads PAN, PF and ESI numbers. */
+  constructor(private readonly db: DbClient, private readonly key: Buffer) {}
 
   async list(companyId: bigint) {
     return withTenant(this.db, companyId, async (tx) => {
@@ -143,7 +154,7 @@ export class PayrollRepository {
   async getOne(companyId: bigint, publicId: string) {
     return withTenant(this.db, companyId, async (tx) => {
       const run = await tx.payrollRun.findFirst({ where: { publicId, companyId }, select: RUN_DETAIL_SELECT });
-      return run && this.withAdjustments(tx, companyId, run);
+      return run && this.withDetails(tx, companyId, run);
     });
   }
 
@@ -196,19 +207,30 @@ export class PayrollRepository {
   async listOwnPayslips(companyId: bigint, userId: bigint) {
     return withTenant(this.db, companyId, async (tx) => {
       const own = await tx.employee.findMany({ where: { companyId, userId }, select: { id: true } });
-      return tx.payrollRunLine.findMany({
+      const payslips = await tx.payrollRunLine.findMany({
         where: { companyId, employeeId: { in: own.map((e) => e.id) }, run: { status: "locked" } },
         orderBy: { run: { period: "desc" } },
         select: OWN_PAYSLIP_SELECT,
       });
+      return this.withEmployees(tx, companyId, payslips);
     });
   }
 
-  private async withAdjustments(tx: Prisma.TransactionClient, companyId: bigint, run: StoredRun): Promise<RunDetail> {
+  private async withEmployees<T extends { employeeId: bigint }>(tx: Prisma.TransactionClient, companyId: bigint, lines: T[]) {
+    const employees = await tx.employee.findMany({
+      where: { companyId, id: { in: lines.map((l) => l.employeeId) } },
+      select: { id: true, ...PAYSLIP_EMPLOYEE_SELECT },
+    });
+    const byId = new Map(employees.map((e) => [e.id, unsealPrivate(e, this.key)]));
+    return lines.map((line) => ({ ...line, employee: byId.get(line.employeeId) }));
+  }
+
+  private async withDetails(tx: Prisma.TransactionClient, companyId: bigint, run: StoredRun): Promise<RunDetail> {
     const items = await tx.payAdjustment.findMany({ where: { companyId, period: run.period }, orderBy: { id: "asc" } });
     const lineOf = new Map(run.lines.map((l) => [l.employeeId, l.id]));
     return {
       ...run,
+      lines: await this.withEmployees(tx, companyId, run.lines),
       adjustments: items.flatMap(({ employeeId, kind, label, amountPaise }) => {
         const lineId = lineOf.get(employeeId);
         return lineId ? [{ lineId, kind, label, amountPaise }] : [];
@@ -447,7 +469,7 @@ export class PayrollRepository {
       ),
     });
 
-    return this.withAdjustments(
+    return this.withDetails(
       tx, companyId, await tx.payrollRun.findFirstOrThrow({ where: { id: run.id, companyId }, select: RUN_DETAIL_SELECT }),
     );
   }

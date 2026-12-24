@@ -70,6 +70,18 @@ export function useSaveCompanyLogo() {
   });
 }
 
+export function useSaveCompanyAddress() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authService.saveCompanyAddress,
+    meta: { silent: true },
+    onSuccess: ({ address }) => {
+      toast.success(address ? "Address saved" : "Address removed");
+      queryClient.setQueryData<SessionUser | null>(authKeys.session, (user) => user && { ...user, companyAddress: address });
+    },
+  });
+}
+
 /** Sends the user back to sign-in when the backend ends the session. */
 export function useSessionExpiry() {
   const queryClient = useQueryClient();

@@ -522,6 +522,7 @@ test("a locked payroll is final, and employees then see only their own payslips"
   await skipFirstPassword();
   await Promise.all([ok(signIn(hr, "hr@d.example")), ok(signIn(staff, "staff@d.example")), ok(signIn(other, "other@d.example"))]);
   const own = async (who: Client) => (await ok(who("GET", "/payslips"))).data;
+  await ok(c.admin("PATCH", `/employees/${second.id}`, { panNumber: "ABCDE1234F" }));
 
   const run = (await ok(hr("POST", "/payroll/runs", { financialYear: "2026-2027", period: "202612" }))).data;
   assert.equal((await hr("POST", "/payroll/runs", { financialYear: "2025-2026", period: "202612" })).status, 400, "wrong year");
@@ -546,8 +547,11 @@ test("a locked payroll is final, and employees then see only their own payslips"
   const [mine] = await own(staff);
   assert.deepEqual([mine.run.period, mine.run.companyName, mine.line.employeeName], ["202612", "Company d", "Staff d"]);
   assert.ok(!JSON.stringify(mine).includes("total"), "no company totals");
+  assert.deepEqual(mine.line.employee, { dateOfJoining: "2025-04-01", panNumber: null, pfNumber: null, esiNumber: null, bankName: null });
   const [theirs, ...more] = await own(other);
   assert.deepEqual([theirs.line.employeeCode, theirs.line.netSalaryRupees, more.length], [second.employeeCode, 40000, 0]);
+  assert.equal(theirs.line.employee.panNumber, "ABCDE1234F", "readable on their own payslip");
+  assert.deepEqual((await ok(hr("GET", `/payroll/runs/${run.id}`))).data.lines.map((l: any) => l.employee.panNumber), [null, "ABCDE1234F"]);
   assert.deepEqual([await own(c.admin), await own(hr)], [[], []], "they aren't employees");
 
   // Later changes to the employee don't touch it, and it can't be deleted or edited, even by faulty code.
@@ -777,7 +781,7 @@ test("one-off items, ESI, professional tax and TDS go through a payroll run", as
   assert.equal(parts(november, "High").TDS, 43473, "(2,92,500 - 50,000 - 25,133) / 5");
 });
 
-test("a company logo can be set at sign-up and changed only by an admin, for its own company", async () => {
+test("a company logo and address can be changed only by an admin, for their own company", async () => {
   const png = (side: number) => {
     const file = Buffer.alloc(33);
     file.write("89504e470d0a1a0a0000000d49484452", "hex");
@@ -812,4 +816,15 @@ test("a company logo can be set at sign-up and changed only by an admin, for its
 
   await ok(a.admin("PUT", "/company/logo", { logo: null }));
   assert.equal(await logoOf(a.admin), null);
+
+  // The address follows the same rules, and employees need it for their payslips.
+  const setAddress = (who: Client, address: unknown) => who("PUT", "/company/address", { address });
+  const addressOf = async (c: Client) => (await ok(c("GET", "/auth/me"))).user.companyAddress;
+  assert.equal(await addressOf(b.admin), null);
+  assert.equal((await ok(setAddress(b.admin, "  12 Park  Street \r\n\n Kolkata 700016 "))).address, "12 Park Street\nKolkata 700016");
+  assert.deepEqual([await addressOf(staff), await addressOf(a.admin)], ["12 Park Street\nKolkata 700016", null]);
+  for (const bad of ["1\n2\n3\n4\n5", "x".repeat(301), null]) assert.equal((await setAddress(b.admin, bad)).status, 400);
+  assert.equal((await setAddress(staff, "x")).status, 403);
+  assert.equal((await setAddress(client(), "x")).status, 401);
+  assert.equal((await ok(setAddress(b.admin, " \n "))).address, null);
 });

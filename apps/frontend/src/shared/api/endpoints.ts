@@ -10,7 +10,7 @@ export const ENDPOINTS = {
     changePassword: "/auth/change-password",
     mfaVerify: "/auth/mfa/verify",
   },
-  company: { logo: "/company/logo" },
+  company: { logo: "/company/logo", address: "/company/address" },
   employees: {
     list: "/employees",
     detail: (id: string) => `/employees/${id}`,

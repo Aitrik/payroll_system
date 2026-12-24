@@ -2,14 +2,14 @@ import type { Router } from "express";
 import type { DbClient } from "../common/database/prisma.js";
 import { createProtectedRouter } from "../common/http/protected-router.js";
 import { requireRoles } from "../common/middleware/rbac.middleware.js";
-import type { Env } from "../config/env.js";
+import { getFieldEncryptionKeyBuffer, type Env } from "../config/env.js";
 import { DeductionSettingsController, DeductionSettingsRepository } from "./deduction-settings.js";
 import { PayrollController } from "./payroll.controller.js";
 import { PayrollRepository } from "./payroll.repository.js";
 
 export function createPayrollRouter(db: DbClient, env: Env): Router {
   const router = createProtectedRouter(db, env, "company_admin", "hr");
-  const controller = new PayrollController(new PayrollRepository(db));
+  const controller = new PayrollController(new PayrollRepository(db, getFieldEncryptionKeyBuffer(env)));
 
   router.get("/runs", controller.list);
   router.get("/runs/:id", controller.getOne);
@@ -34,6 +34,6 @@ export function createPayrollRouter(db: DbClient, env: Env): Router {
 /** The signed-in person's own payslips, whatever their role. */
 export function createPayslipsRouter(db: DbClient, env: Env): Router {
   const router = createProtectedRouter(db, env, "company_admin", "hr", "employee");
-  router.get("/", new PayrollController(new PayrollRepository(db)).ownPayslips);
+  router.get("/", new PayrollController(new PayrollRepository(db, getFieldEncryptionKeyBuffer(env))).ownPayslips);
   return router;
 }

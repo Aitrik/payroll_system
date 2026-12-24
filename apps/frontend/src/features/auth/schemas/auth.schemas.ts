@@ -10,6 +10,7 @@ export const userSchema = z.object({
   companyName: z.string(),
   /** A small PNG as a data URL. */
   companyLogo: z.string().nullable(),
+  companyAddress: z.string().nullable(),
   mfaEnabled: z.boolean(),
   mustChangePassword: z.boolean(),
 });

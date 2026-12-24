@@ -20,6 +20,8 @@ STEP 1. Check your company settings
   Menu: Settings
   - Company logo: click "Upload logo" if you didn't add one.
     It shows in the menu and on payslips.
+  - Company address: type it and click "Save address". It is printed
+    on payslips.
   - Two-step sign-in: click "Set up" to protect your account with
     a code from your phone. Keep that phone app: a lost one can't be
     reset from here yet.

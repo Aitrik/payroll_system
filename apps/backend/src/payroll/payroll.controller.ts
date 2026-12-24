@@ -3,9 +3,9 @@ import { PayAdjustmentKind } from "@prisma/client";
 import { z } from "zod";
 import { currentCompanyId, currentUser } from "../common/context/request-context.js";
 import { NotFoundError } from "../common/errors/app-error.js";
-import { toPaise, toRupees } from "../common/format.js";
+import { toIsoDate, toPaise, toRupees } from "../common/format.js";
 import { idSchema, publicIdParam } from "../common/http/request.js";
-import type { OwnPayslip, PayrollRepository, RunDetail, RunLine, RunSummary } from "./payroll.repository.js";
+import type { OwnPayslip, PayrollRepository, PayslipEmployee, RunDetail, RunLine, RunSummary } from "./payroll.repository.js";
 
 const generatePayrollSchema = z.object({
   financialYear: z.string().trim().min(1),
@@ -26,7 +26,7 @@ const adjustmentsSchema = z.object({
 });
 const unlockSchema = z.object({ reason: z.string().trim().min(3).max(500) });
 
-function serializeLine(line: RunLine) {
+function serializeLine({ employee, ...line }: RunLine & { employee?: PayslipEmployee }) {
   return {
     id: line.id.toString(),
     employeeCode: line.employeeCode,
@@ -42,6 +42,13 @@ function serializeLine(line: RunLine) {
     unpaidLeaveDays: line.unpaidLeaveDays?.toNumber() ?? null,
     taxCheck: line.taxCheck,
     generatedAt: line.createdAt.toISOString(),
+    employee: employee ? {
+      dateOfJoining: toIsoDate(employee.dateOfJoining),
+      panNumber: employee.panNumber,
+      pfNumber: employee.pfNumber,
+      esiNumber: employee.esiNumber,
+      bankName: employee.bankName,
+    } : null,
     salaryComponents: line.salaryComponents.map((sc) => ({
       id: sc.id.toString(),
       componentId: sc.componentId?.toString() ?? null,

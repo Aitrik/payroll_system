@@ -33,6 +33,16 @@ export const runLineSchema = z.object({
   unpaidLeaveDays: z.number().nullable(),
   /** Earlier pay this year is unknown, so the income tax may be too low. */
   taxCheck: z.boolean(),
+  /** Printed on the PDF. Null when the employee record is gone. */
+  employee: z
+    .object({
+      dateOfJoining: z.string(),
+      panNumber: z.string().nullable(),
+      pfNumber: z.string().nullable(),
+      esiNumber: z.string().nullable(),
+      bankName: z.string().nullable(),
+    })
+    .nullable(),
   salaryComponents: z.array(
     z.object({
       id: z.string(),

@@ -36,6 +36,7 @@ export const authService = {
   },
 
   saveCompanyLogo: authApi.saveCompanyLogo,
+  saveCompanyAddress: authApi.saveCompanyAddress,
   logout: authApi.logout,
   enrollMfa: authApi.enrollMfa,
   verifyMfa: authApi.verifyMfa,

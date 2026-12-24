@@ -16,6 +16,8 @@ export const authApi = {
   }) => apiRequest({ url: ENDPOINTS.auth.register, method: "POST", data: body }, z.unknown()),
   saveCompanyLogo: (logo: string | null) =>
     apiRequest({ url: ENDPOINTS.company.logo, method: "PUT", data: { logo } }, z.object({ logo: z.string().nullable() })),
+  saveCompanyAddress: (address: string) =>
+    apiRequest({ url: ENDPOINTS.company.address, method: "PUT", data: { address } }, z.object({ address: z.string().nullable() })),
   logout: () => apiCommand({ url: ENDPOINTS.auth.logout, method: "POST" }),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
     apiRequest({ url: ENDPOINTS.auth.changePassword, method: "POST", data: body }, sessionSchema),

@@ -7,7 +7,7 @@ export function formatRupees(value: number): string {
   return Number.isInteger(value) ? rupees.format(value) : rupeesExact.format(value);
 }
 
-/** 48,200.00, without a symbol: the fonts built into PDFs have no ₹. */
+/** 48,200.00, without a symbol, for columns that name it in their heading. */
 export function formatAmount(value: number): string {
   return amount.format(value);
 }
