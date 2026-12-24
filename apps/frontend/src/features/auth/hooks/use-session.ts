@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { roleHasPermission, type Permission } from "@/config/permissions";
 import { setOnSessionExpired } from "@/shared/api";
 import { authKeys } from "../queries/auth.keys";
@@ -44,6 +45,29 @@ export function useRegister() {
 export function useLogout() {
   const switchUser = useSwitchUser();
   return useMutation({ mutationFn: authService.logout, onSuccess: () => switchUser(null) });
+}
+
+export function useChangePassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authService.changePassword,
+    meta: { silent: true },
+    onSuccess: (user) => {
+      toast.success("Your password is changed");
+      queryClient.setQueryData(authKeys.session, user);
+    },
+  });
+}
+
+export function useSaveCompanyLogo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authService.saveCompanyLogo,
+    onSuccess: ({ logo }) => {
+      toast.success(logo ? "Logo saved" : "Logo removed");
+      queryClient.setQueryData<SessionUser | null>(authKeys.session, (user) => user && { ...user, companyLogo: logo });
+    },
+  });
 }
 
 /** Sends the user back to sign-in when the backend ends the session. */

@@ -6,7 +6,7 @@ import { SalaryStructureController } from "./salary-structure.controller.js";
 import { SalaryStructureRepository } from "./salary-structure.repository.js";
 
 export function createSalaryStructureRouter(db: DbClient, env: Env): Router {
-  const router = createProtectedRouter(env, "company_admin", "hr");
+  const router = createProtectedRouter(db, env, "company_admin", "hr");
   const controller = new SalaryStructureController(new SalaryStructureRepository(db));
 
   router.get("/components", controller.listComponents);

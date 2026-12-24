@@ -8,12 +8,17 @@ export const authApi = {
     apiRequest({ url: ENDPOINTS.auth.login, method: "POST", data: body }, sessionSchema),
   register: (body: {
     companyName: string;
+    companyLogo: string | null;
     adminEmail: string;
     adminPassword: string;
     adminFirstName: string;
     adminLastName: string;
   }) => apiRequest({ url: ENDPOINTS.auth.register, method: "POST", data: body }, z.unknown()),
+  saveCompanyLogo: (logo: string | null) =>
+    apiRequest({ url: ENDPOINTS.company.logo, method: "PUT", data: { logo } }, z.object({ logo: z.string().nullable() })),
   logout: () => apiCommand({ url: ENDPOINTS.auth.logout, method: "POST" }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    apiRequest({ url: ENDPOINTS.auth.changePassword, method: "POST", data: body }, sessionSchema),
   enrollMfa: () => apiRequest({ url: ENDPOINTS.auth.mfaEnroll, method: "POST" }, mfaEnrollSchema),
   verifyMfa: (totpCode: string) =>
     apiCommand({ url: ENDPOINTS.auth.mfaVerify, method: "POST", data: { totpCode } }),

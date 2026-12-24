@@ -1,8 +1,9 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { currentCompanyId, currentUser } from "../common/context/request-context.js";
-import { pageQuery, textQuery } from "../common/http/request.js";
+import { idParam, pageQuery, textQuery } from "../common/http/request.js";
 import type { PortalUser, UsersRepository } from "./users.repository.js";
+import { loginActiveSchema, serializeLogin, type LoginsRepository } from "./logins.js";
 import { hashPassword } from "../common/crypto/password.js";
 
 const roleSchema = z.enum(["company_admin", "hr", "employee"]);
@@ -28,7 +29,10 @@ function serializeUser(user: PortalUser) {
 }
 
 export class UsersController {
-  constructor(private readonly repo: UsersRepository) {}
+  constructor(
+    private readonly repo: UsersRepository,
+    private readonly logins: LoginsRepository,
+  ) {}
 
   list = async (req: Request, res: Response): Promise<void> => {
     const companyId = currentCompanyId();
@@ -40,6 +44,18 @@ export class UsersController {
       role: roleSchema.optional().catch(undefined).parse(req.query.role),
     });
     res.json({ data: users.map(serializeUser), total });
+  };
+
+  resetPassword = async (req: Request, res: Response): Promise<void> => {
+    const { companyId, userId: actorId } = currentUser();
+    const { temporaryPassword } = await this.logins.resetPassword({ companyId, actorId, userId: idParam(req, "User") });
+    res.json({ temporaryPassword });
+  };
+
+  setActive = async (req: Request, res: Response): Promise<void> => {
+    const { companyId, userId: actorId } = currentUser();
+    const { active } = loginActiveSchema.parse(req.body);
+    res.json(serializeLogin(await this.logins.setActive({ companyId, actorId, userId: idParam(req, "User") }, active)));
   };
 
   create = async (req: Request, res: Response): Promise<void> => {

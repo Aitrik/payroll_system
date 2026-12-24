@@ -3,6 +3,9 @@ import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
 import type { PageQuery } from "../common/http/request.js";
 import { requireDepartment } from "../departments/departments.repository.js";
+import { NotFoundError } from "../common/errors/app-error.js";
+import { assertEmailFree } from "../users/logins.js";
+import { maskPrivate, sealPrivate, unsealPrivate } from "./private-fields.js";
 import { hashPassword } from "../common/crypto/password.js";
 
 export interface ListEmployeesOptions extends PageQuery {
@@ -38,6 +41,8 @@ const SELECT = {
   designation: true,
   employmentType: true,
   dateOfJoining: true,
+  dateOfLeaving: true,
+  workState: true,
   status: true,
   phone: true,
   personalEmail: true,
@@ -59,7 +64,10 @@ const SELECT = {
 export type EmployeeRecord = Prisma.EmployeeGetPayload<{ select: typeof SELECT }>;
 
 export class EmployeesRepository {
-  constructor(private readonly db: DbClient) {}
+  constructor(
+    private readonly db: DbClient,
+    private readonly key: Buffer,
+  ) {}
 
   async list(opts: ListEmployeesOptions) {
     const { companyId, page, pageSize, sortOrder, search, department, status } = opts;
@@ -101,14 +109,14 @@ export class EmployeesRepository {
         const pageIds = ids.slice(skip, skip + pageSize);
         const found = await tx.employee.findMany({ where: { companyId, id: { in: pageIds } }, select: SELECT });
         const byId = new Map(found.map((e) => [e.id, e]));
-        return { employees: pageIds.flatMap((id) => byId.get(id) ?? []), total: ids.length };
+        return { employees: this.masked(pageIds.flatMap((id) => byId.get(id) ?? [])), total: ids.length };
       }
 
       const [employees, total] = await Promise.all([
         tx.employee.findMany({ where, orderBy, skip, take: pageSize, select: SELECT }),
         tx.employee.count({ where }),
       ]);
-      return { employees, total };
+      return { employees: this.masked(employees), total };
     });
   }
 
@@ -162,15 +170,29 @@ export class EmployeesRepository {
   }
 
   async getOne(companyId: bigint, publicId: string) {
-    return withTenant(this.db, companyId, async (tx) => {
-      return tx.employee.findFirst({ where: { publicId, companyId }, select: SELECT });
-    });
+    const employee = await withTenant(this.db, companyId, (tx) => tx.employee.findFirst({ where: { publicId, companyId }, select: SELECT }));
+    return employee && unsealPrivate(employee, this.key);
+  }
+
+  /** The portal login behind an employee record. */
+  async loginIdOf(companyId: bigint, publicId: string): Promise<bigint> {
+    const employee = await withTenant(this.db, companyId, (tx) =>
+      tx.employee.findFirst({ where: { publicId, companyId }, select: { userId: true } }),
+    );
+    if (!employee) throw new NotFoundError("Employee not found");
+    if (!employee.userId) throw new NotFoundError("This employee has no login");
+    return employee.userId;
+  }
+
+  private masked(employees: EmployeeRecord[]) {
+    return employees.map((e) => maskPrivate(unsealPrivate(e, this.key)));
   }
 
   async create(opts: CreateEmployeeOptions) {
+    await assertEmailFree(this.db, opts.workEmail);
     const passwordHash = await hashPassword(opts.password);
 
-    return withTenant(this.db, opts.companyId, async (tx) => {
+    const created = await withTenant(this.db, opts.companyId, async (tx) => {
       const count = await tx.employee.count({ where: { companyId: opts.companyId } });
       const employeeCode = `EMP${String(count + 1).padStart(3, "0")}`;
 
@@ -184,6 +206,7 @@ export class EmployeesRepository {
           lastName: opts.profile.lastName,
           role: "employee",
           status: "active",
+          mustChangePassword: true,
           createdBy: opts.createdBy,
         },
         select: { id: true },
@@ -192,7 +215,7 @@ export class EmployeesRepository {
       // Create employee record linked to the user
       return tx.employee.create({
         data: {
-          ...opts.profile,
+          ...sealPrivate(opts.profile, this.key),
           department: await this.checkedDepartment(tx, opts.companyId, opts.profile.department),
           companyId: opts.companyId,
           employeeCode,
@@ -202,10 +225,11 @@ export class EmployeesRepository {
         select: SELECT,
       });
     });
+    return unsealPrivate(created, this.key);
   }
 
   async update(companyId: bigint, publicId: string, updatedBy: bigint, data: UpdateEmployeeData) {
-    return withTenant(this.db, companyId, async (tx) => {
+    const updated = await withTenant(this.db, companyId, async (tx) => {
       const employee = await tx.employee.findFirst({
         where: { publicId, companyId },
         select: { id: true },
@@ -215,10 +239,11 @@ export class EmployeesRepository {
 
       return tx.employee.update({
         where: { id: employee.id },
-        data: { ...data, department: await this.checkedDepartment(tx, companyId, data.department), updatedBy },
+        data: { ...sealPrivate(data, this.key), department: await this.checkedDepartment(tx, companyId, data.department), updatedBy },
         select: SELECT,
       });
     });
+    return updated && unsealPrivate(updated, this.key);
   }
 
   /** A name from the company's list. Null (none) and undefined (unchanged) pass through. */

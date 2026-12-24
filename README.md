@@ -60,7 +60,7 @@ GET  /auth/google/callback  →  exchanges code → finds user by email → sets
 |---|---|
 | `company_admin` | Full access — all modules, settings, user management |
 | `hr` | Departments, employees, salary structures, payroll |
-| `employee` | Can sign in; own payslips are planned |
+| `employee` | Own payslips |
 
 ---
 
@@ -72,7 +72,7 @@ payroll_system/
 │   ├── backend/             # Express API; see apps/backend/README.md
 │   │   ├── prisma/          # Schema and migrations
 │   │   ├── src/
-│   │   │   ├── auth/  users/  departments/  employees/  salary-structure/  payroll/
+│   │   │   ├── auth/  users/  departments/  employees/  salary-structure/  payroll/  business/
 │   │   │   ├── common/      # Shared helpers: database, errors, sign-in, request reading
 │   │   │   └── config/      # Settings, checked at start-up
 │   │   └── test/
@@ -80,7 +80,7 @@ payroll_system/
 │       └── src/
 │           ├── app/         # Start-up, router, page guards, layout
 │           ├── config/      # Routes, menu, permissions
-│           ├── features/    # auth, departments, employees, payroll, salary-structure, users, …
+│           ├── features/    # auth, departments, employees, payroll, salary-structure, business, users, …
 │           └── shared/      # Reusable components, API client, helpers
 ├── packages/shared/         # Sign-in rules (Zod) and types used by the backend
 ├── docker/                  # Local Postgres, if you don't use a hosted one
@@ -139,6 +139,7 @@ JWT_REFRESH_SECRET="<64-byte hex>"
 
 # Generate 32-byte base64 key for field encryption:
 # node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+# Keep a safe copy: PAN, PF and ESI numbers can't be read without it.
 FIELD_ENCRYPTION_KEY="<32-byte base64>"
 
 # Google OAuth (optional — leave blank to disable)
@@ -246,6 +247,7 @@ docker logs payroll-postgres
 | POST | `/auth/logout` | Public | Clear session cookies |
 | POST | `/auth/refresh` | Public | Rotate refresh token |
 | GET | `/auth/me` | Protected | Get current user profile |
+| POST | `/auth/change-password` | Protected | Change your own password; ends your other sessions |
 | GET | `/auth/google` | Public | Start Google OAuth flow |
 | GET | `/auth/google/callback` | Public | Google OAuth callback |
 | POST | `/auth/mfa/enroll` | Protected | Begin TOTP MFA setup |
@@ -256,6 +258,13 @@ docker logs payroll-postgres
 |---|---|---|---|
 | GET | `/users` | Protected | List portal users (paginated) |
 | POST | `/users` | Protected | Create portal user |
+| POST | `/users/:id/reset-password` | Protected | Returns a temporary password |
+| PUT | `/users/:id/active` | Protected | Turn a login off or on |
+
+### Company (`/company`)
+| Method | Path | Description |
+|---|---|---|
+| PUT | `/company/logo` | Save the logo as a small PNG data URL, or `null` to remove it (admin). Everyone reads it from `/auth/me` |
 
 ### Departments (`/departments`)
 | Method | Path | Description |
@@ -272,6 +281,9 @@ docker logs payroll-postgres
 | POST | `/employees` | Create an employee and their portal account |
 | GET | `/employees/:id` | Get one |
 | PATCH | `/employees/:id` | Update |
+| GET | `/employees/:id/login` | The employee's login |
+| POST | `/employees/:id/login/reset-password` | Returns a temporary password |
+| PUT | `/employees/:id/login/active` | Turn the login off or on |
 
 ### Salary (`/salary-structure`)
 | Method | Path | Description |
@@ -282,13 +294,31 @@ docker logs payroll-postgres
 | GET, PUT | `/structures/:id` | Get or change a structure |
 | GET, POST | `/assignments` | List salaries, or set an employee's salary |
 
+### Business (`/clients`, `/projects`, `/domains`, `/vms`)
+The same four requests for each. They need the `company_admin` role.
+
+| Method | Path | Description |
+|---|---|---|
+| GET, POST | `/clients` | List or add |
+| PUT | `/clients/:id` | Save the whole form; empty fields are cleared |
+| DELETE | `/clients/:id` | Delete, if nothing is linked to it |
+
 ### Payroll (`/payroll`)
 | Method | Path | Description |
 |---|---|---|
 | GET, POST | `/runs` | List runs, or generate one |
-| GET, DELETE | `/runs/:id` | Get or delete a run |
+| GET, DELETE | `/runs/:id` | Get a run, or delete a draft |
+| POST | `/runs/:id/recalculate` | Work a draft out again with current salaries and dates |
+| PUT | `/runs/:id/unpaid-leave` | Save unpaid leave days and recalculate the draft |
+| PUT | `/runs/:id/adjustments` | Save bonuses and one-off deductions and recalculate the draft |
+| GET, PUT | `/settings` | ESI, professional tax and TDS for the company (PUT: admin) |
+| GET, PUT | `/tax/:employeeId/:financialYear` | One person's income tax details |
+| POST | `/runs/:id/lock` | Make it final and show employees their payslips (admin) |
+| POST | `/runs/:id/unlock` | Back to a draft, with a reason (admin) |
 
-Departments, employees, salary and payroll need the `company_admin` or `hr` role; users need `company_admin`.
+`GET /payslips` gives any signed-in person their own payslips from locked runs.
+
+Departments, employees, salary and payroll need the `company_admin` or `hr` role; users and business records need `company_admin`.
 
 ### Health
 | Method | Path | Description |

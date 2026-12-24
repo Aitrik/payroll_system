@@ -1,5 +1,8 @@
 import { Banknote, ShieldCheck, Users, Wallet } from "lucide-react";
 import { useMemo } from "react";
+import { useCan } from "@/features/auth";
+import { useDomains, useVms } from "@/features/business";
+import { useDeductionSettings } from "@/features/deductions";
 import { useAllEmployees } from "@/features/employees";
 import { PayrollTrend, usePayrollRuns } from "@/features/payroll";
 import { useCurrentSalaries } from "@/features/salary-structure";
@@ -10,7 +13,7 @@ import { EmptyState, ErrorState } from "@/shared/components/states";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { formatRupees } from "@/shared/utils/format";
 import { formatPeriod } from "@/shared/utils/period";
-import { attentionItems, headcountByDepartment, onPayroll } from "../service/dashboard.service";
+import { attentionItems, deductionsItem, headcountByDepartment, onPayroll, renewalItems } from "../service/dashboard.service";
 import { AttentionPanel } from "./attention-panel";
 
 export function CompanyDashboard() {
@@ -19,13 +22,24 @@ export function CompanyDashboard() {
   const salaryQuery = useCurrentSalaries();
   const salaries = salaryQuery.data;
 
-  const items = useMemo(
-    () => (employees.data && runs.data && salaries ? attentionItems(employees.data, salaries, runs.data) : undefined),
-    [employees.data, runs.data, salaries],
-  );
+  const can = useCan();
+  const canSeeBusiness = can("business.manage");
+  const domains = useDomains({ enabled: canSeeBusiness });
+  const vms = useVms({ enabled: canSeeBusiness });
+  // If this fails to load, only its reminder is missing.
+  const deductions = useDeductionSettings(can("payroll.settings"));
+  const needsDeductions = deductions.data?.isSet === false;
+
+  const items = useMemo(() => {
+    if (!employees.data || !runs.data || !salaries) return undefined;
+    const payroll = attentionItems(employees.data, salaries, runs.data);
+    if (needsDeductions) payroll.push(deductionsItem);
+    if (!canSeeBusiness) return payroll;
+    return domains.data && vms.data ? [...renewalItems(domains.data, vms.data), ...payroll] : undefined;
+  }, [employees.data, runs.data, salaries, canSeeBusiness, needsDeductions, domains.data, vms.data]);
   const departments = useMemo(() => employees.data && headcountByDepartment(employees.data), [employees.data]);
 
-  const failed = [employees, runs, salaryQuery].find((query) => query.error && !query.data);
+  const failed = [employees, runs, salaryQuery, domains, vms].find((query) => query.error && !query.data);
   if (failed) {
     return (
       <Panel>

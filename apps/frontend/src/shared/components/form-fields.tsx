@@ -6,6 +6,7 @@ import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessa
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Switch } from "./ui/switch";
+import { Textarea } from "./ui/textarea";
 
 // Radix does not allow an empty value in the list.
 const NONE = "__none__";
@@ -61,6 +62,25 @@ export function TextField<T extends FieldValues, TOutput>({
             </FormControl>
             {suffix && <Affix side="right">{suffix}</Affix>}
           </div>
+          {hint && <FormDescription className="text-[13px]">{hint}</FormDescription>}
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
+export function TextAreaField<T extends FieldValues, TOutput>({ control, name, label, hint, optional, className }: BaseProps<T, TOutput>) {
+  return (
+    <FormField
+      control={control as unknown as Control<T>}
+      name={name}
+      render={({ field }) => (
+        <FormItem className={cn("content-start", className)}>
+          <Label label={label} optional={optional} />
+          <FormControl>
+            <Textarea {...field} value={field.value ?? ""} />
+          </FormControl>
           {hint && <FormDescription className="text-[13px]">{hint}</FormDescription>}
           <FormMessage />
         </FormItem>

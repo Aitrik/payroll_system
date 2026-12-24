@@ -6,6 +6,7 @@ export interface RequestContext {
   userId?: bigint;
   companyId?: bigint;
   roles?: string[];
+  mustChangePassword?: boolean;
   ipAddress?: string;
 }
 

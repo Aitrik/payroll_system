@@ -1,7 +1,9 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus } from "lucide-react";
-import { useState } from "react";
+import { MoreHorizontal, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
 import { ROLE_LABELS } from "@/config/permissions";
+import { useCurrentUser } from "@/features/auth";
+import { LoginDialog, type LoginAction, type LoginTarget } from "@/features/logins";
 import { DataTable, type ServerTableState } from "@/shared/components/data-table";
 import { FilterSelect } from "@/shared/components/filter-select";
 import { Page } from "@/shared/components/page";
@@ -11,6 +13,7 @@ import { EmptyState } from "@/shared/components/states";
 import { StatusBadge, type Tone } from "@/shared/components/status-badge";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/components/ui/dropdown-menu";
 import { useDebounce } from "@/shared/hooks/use-debounce";
 import type { ExcelColumn } from "@/shared/utils/excel";
 import { formatDate } from "@/shared/utils/format";
@@ -25,7 +28,7 @@ const STATUSES: Record<PortalUser["status"], { label: string; tone: Tone }> = {
   locked: { label: "Locked", tone: "danger" },
 };
 
-const columns: ColumnDef<PortalUser, string>[] = [
+const columnsFor = (ownEmail: string, choose: (user: PortalUser, action: LoginAction) => void): ColumnDef<PortalUser, string>[] => [
   { accessorKey: "name", header: "User", cell: ({ row }) => <Person name={row.original.name} detail={row.original.email} /> },
   { accessorKey: "role", header: "Role", cell: ({ row }) => <Badge variant="outline">{ROLE_LABELS[row.original.role]}</Badge> },
   {
@@ -37,6 +40,31 @@ const columns: ColumnDef<PortalUser, string>[] = [
     },
   },
   { accessorKey: "created_at", header: "Added", cell: (c) => formatDate(c.getValue()) },
+  {
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    enableSorting: false,
+    meta: { className: "w-12" },
+    cell: ({ row: { original: user } }) =>
+      // Your own password is under Settings.
+      user.email !== ownEmail && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${user.name}`}>
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {user.status !== "inactive" && (
+              <DropdownMenuItem onSelect={() => choose(user, "reset")}>Reset password</DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => choose(user, user.status === "inactive" ? "on" : "off")}>
+              {user.status === "inactive" ? "Turn on login" : "Turn off login"}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+  },
 ];
 
 const EXCEL_COLUMNS: ExcelColumn<PortalUser>[] = [
@@ -52,6 +80,12 @@ export default function UsersPage() {
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("");
   const [adding, setAdding] = useState(false);
+  const [login, setLogin] = useState<{ target: LoginTarget; action: LoginAction } | null>(null);
+  const { email } = useCurrentUser();
+  const columns = useMemo(
+    () => columnsFor(email, ({ id, name }, action) => setLogin({ target: { type: "user", id, name }, action })),
+    [email],
+  );
   const name = useDebounce(search.trim());
   const query = {
     sortField: table.sort?.field,
@@ -107,6 +141,7 @@ export default function UsersPage() {
         empty={<EmptyState title="No matches" description="Try another name or role." />}
       />
       {adding && <AddUserDialog onClose={() => setAdding(false)} />}
+      {login && <LoginDialog {...login} onClose={() => setLogin(null)} />}
     </Page>
   );
 }

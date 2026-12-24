@@ -7,7 +7,7 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Sign in"
-      description="Use your work email to open your company's payroll."
+      description="Use your work email."
       footer={
         <>
           New here?{" "}

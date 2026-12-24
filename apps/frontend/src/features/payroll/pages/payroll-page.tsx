@@ -1,6 +1,7 @@
-import { Banknote, Play, ReceiptIndianRupee, Trash2, Users, Wallet } from "lucide-react";
+import { Banknote, CalendarMinus, CircleCheck, Gift, LockOpen, Play, ReceiptIndianRupee, RefreshCw, Trash2, Users, Wallet } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
+import { useCan } from "@/features/auth";
 import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { Page } from "@/shared/components/page";
 import { Panel } from "@/shared/components/panel";
@@ -11,22 +12,30 @@ import { Button } from "@/shared/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
 import { formatDate, formatRupees } from "@/shared/utils/format";
 import { formatPeriod } from "@/shared/utils/period";
+import { AdjustmentsSheet } from "../components/adjustments-sheet";
 import { PayBreakdown } from "../components/pay-breakdown";
 import { PayrollLinesTable } from "../components/payroll-lines-table";
 import { PayrollTrend } from "../components/payroll-trend";
 import { RunPayrollDialog } from "../components/run-payroll-dialog";
-import { useDeletePayroll, usePayrollRun, usePayrollRuns } from "../hooks/use-payroll";
+import { LeftOutNotice } from "../components/left-out-notice";
+import { ReopenDialog } from "../components/reopen-dialog";
+import { UnpaidLeaveSheet } from "../components/unpaid-leave-sheet";
+import { useConfirmPayroll, useDeletePayroll, usePayrollRun, usePayrollRuns, useRecalculatePayroll } from "../hooks/use-payroll";
 import type { PayrollRun } from "../schemas/payroll.schemas";
-import { percentChange } from "../service/payroll.service";
+import { lineIssue, percentChange } from "../service/payroll.service";
 
 export default function PayrollPage() {
   const [params, setParams] = useSearchParams();
   const { data: runs, error, refetch } = usePayrollRuns();
-  const [dialog, setDialog] = useState<"run" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"run" | "delete" | "confirm" | "reopen" | "leave" | "adjustments" | null>(null);
   const remove = useDeletePayroll();
+  const confirm = useConfirmPayroll();
+  const recalculate = useRecalculatePayroll();
+  const canConfirm = useCan()("payroll.confirm");
 
   const summary = runs?.find((run) => run.id === params.get("run")) ?? runs?.[0];
   const detail = usePayrollRun(summary?.id);
+  const issues = detail.data?.lines.filter(lineIssue).length ?? 0;
   const showRun = (id: string) => setParams({ run: id }, { replace: true });
 
   const runButton = (
@@ -75,16 +84,53 @@ export default function PayrollPage() {
               </SelectContent>
             </Select>
             <StatusBadge tone={summary.status === "locked" ? "success" : "info"}>
-              {summary.status === "locked" ? "Locked" : "Draft"}
+              {summary.status === "locked" ? "Confirmed" : "Draft"}
             </StatusBadge>
-            {summary.status !== "locked" && (
-              <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setDialog("delete")}>
-                <Trash2 />
-                Delete run
-              </Button>
-            )}
+            <span className="text-muted-foreground text-[13px]">
+              {summary.lockedAt
+                ? `Since ${formatDate(summary.lockedAt)}. Employees can see their payslips.`
+                : canConfirm
+                  ? "Confirm it when it's final, so employees can see their payslips."
+                  : "Employees see their payslips once an admin confirms it."}
+            </span>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {summary.status === "locked" ? (
+                canConfirm && (
+                  <Button variant="ghost" size="sm" onClick={() => setDialog("reopen")}>
+                    <LockOpen />
+                    Reopen
+                  </Button>
+                )
+              ) : (
+                <>
+                  <Button variant="ghost" size="sm" onClick={() => setDialog("delete")}>
+                    <Trash2 />
+                    Delete run
+                  </Button>
+                  <Button variant="ghost" size="sm" loading={recalculate.isPending} onClick={() => recalculate.mutate(summary.id)}>
+                    <RefreshCw />
+                    Recalculate
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={!detail.data} onClick={() => setDialog("leave")}>
+                    <CalendarMinus />
+                    Unpaid leave
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={!detail.data} onClick={() => setDialog("adjustments")}>
+                    <Gift />
+                    Bonuses and deductions
+                  </Button>
+                  {canConfirm && (
+                    <Button variant="success" size="sm" disabled={!detail.data} onClick={() => setDialog("confirm")}>
+                      <CircleCheck />
+                      Confirm payroll
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
+          {summary.status !== "locked" && <LeftOutNotice />}
           <RunStats run={summary} previous={runs[runs.indexOf(summary) + 1]} />
           <div className="grid gap-4 lg:grid-cols-3">
             <PayrollTrend runs={runs} className="lg:col-span-2" />
@@ -97,10 +143,33 @@ export default function PayrollPage() {
       {dialog === "run" && runs && (
         <RunPayrollDialog runs={runs} onClose={() => setDialog(null)} onCreated={showRun} />
       )}
+      {dialog === "adjustments" && detail.data && <AdjustmentsSheet run={detail.data} onClose={() => setDialog(null)} />}
+      {dialog === "leave" && detail.data && <UnpaidLeaveSheet run={detail.data} onClose={() => setDialog(null)} />}
+      {dialog === "reopen" && summary && <ReopenDialog run={summary} onClose={() => setDialog(null)} />}
+      {dialog === "confirm" && summary && (
+        <ConfirmDialog
+          title={`Confirm payroll for ${formatPeriod(summary.period)}?`}
+          description={
+            <>
+              Its {summary.employeeCount} payslips become final, and each employee can see their own.
+              {issues > 0 && (
+                <span className="bg-warning-soft text-warning mt-3 block rounded-lg px-3 py-2.5">
+                  {issues === 1 ? "1 payslip needs" : `${issues} payslips need`} a look first. See the Check column.
+                </span>
+              )}
+            </>
+          }
+          tone="success"
+          confirmLabel="Confirm payroll"
+          loading={confirm.isPending}
+          onClose={() => setDialog(null)}
+          onConfirm={() => confirm.mutate(summary.id, { onSuccess: () => setDialog(null) })}
+        />
+      )}
       {dialog === "delete" && summary && (
         <ConfirmDialog
           title={`Delete payroll for ${formatPeriod(summary.period)}?`}
-          description={`This removes the run and its ${summary.employeeCount} payslips. It can't be undone, but you can run the month again.`}
+          description={`This removes the run and its ${summary.employeeCount} payslips. It can't be undone, but you can run the month again. Unpaid leave, bonuses and deductions you entered are kept.`}
           confirmLabel="Delete run"
           loading={remove.isPending}
           onClose={() => setDialog(null)}

@@ -1,11 +1,14 @@
 import { ROLE_LABELS, type Role } from "@/config/permissions";
-import { useCurrentUser } from "@/features/auth";
+import { useCan, useCurrentUser } from "@/features/auth";
+import { DeductionSettingsPanel } from "@/features/deductions";
 import { DetailList } from "@/shared/components/detail-list";
 import { Page } from "@/shared/components/page";
 import { Panel } from "@/shared/components/panel";
 import { SegmentedControl } from "@/shared/components/segmented-control";
 import { useUiStore, type Theme } from "@/store/ui.store";
+import { CompanyLogoPanel } from "../components/company-logo-panel";
 import { MfaPanel } from "../components/mfa-panel";
+import { PasswordPanel } from "../components/password-panel";
 
 const THEMES: { value: Theme; label: string }[] = [
   { value: "light", label: "Light" },
@@ -15,6 +18,7 @@ const THEMES: { value: Theme; label: string }[] = [
 
 export default function SettingsPage() {
   const user = useCurrentUser();
+  const can = useCan();
   const { theme, setTheme } = useUiStore();
   return (
     <Page title="Settings" description="Your account and how the app looks.">
@@ -29,7 +33,10 @@ export default function SettingsPage() {
             ]}
           />
         </Panel>
+        {can("company.manage") && <CompanyLogoPanel />}
+        <PasswordPanel />
         <MfaPanel />
+        {can("payroll.settings") && <DeductionSettingsPanel />}
         <Panel title="Appearance">
           <SegmentedControl label="Theme" value={theme} onChange={setTheme} options={THEMES} />
         </Panel>

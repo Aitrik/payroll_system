@@ -1,4 +1,18 @@
-import { Banknote, Building2, Layers, LayoutDashboard, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import {
+  Banknote,
+  Building2,
+  FileText,
+  FolderKanban,
+  Globe,
+  Handshake,
+  Layers,
+  LayoutDashboard,
+  Server,
+  Settings,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { ROUTES } from "./routes";
 
 export interface NavItem {
@@ -15,7 +29,17 @@ export const NAVIGATION: { title: string; items: NavItem[] }[] = [
       { label: "Departments", to: ROUTES.departments, icon: Building2 },
       { label: "Employees", to: ROUTES.employees, icon: Users },
       { label: "Payroll", to: ROUTES.payroll, icon: Banknote },
+      { label: "My payslips", to: ROUTES.payslips, icon: FileText },
       { label: "Salary structure", to: ROUTES.salaryStructure, icon: Layers },
+    ],
+  },
+  {
+    title: "Business",
+    items: [
+      { label: "Clients", to: ROUTES.clients, icon: Handshake },
+      { label: "Projects", to: ROUTES.projects, icon: FolderKanban },
+      { label: "Domains", to: ROUTES.domains, icon: Globe },
+      { label: "VMs", to: ROUTES.vms, icon: Server },
     ],
   },
   {

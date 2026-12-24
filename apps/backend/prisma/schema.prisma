@@ -69,6 +69,13 @@ model Company {
   name      String
   status    CompanyStatus @default(trial)
   timezone  String        @default("Asia/Kolkata")
+  /// A small PNG as a data URL.
+  logo      String?
+  /// Which deductions this company makes. All off until an admin chooses.
+  esiEnabled           Boolean   @default(false) @map("esi_enabled")
+  tdsEnabled           Boolean   @default(false) @map("tds_enabled")
+  professionalTaxState String?   @map("professional_tax_state")
+  deductionsSetAt      DateTime? @map("deductions_set_at")
   createdAt DateTime      @default(now()) @map("created_at")
   updatedAt DateTime      @updatedAt @map("updated_at")
 
@@ -84,6 +91,13 @@ model Company {
   employeeSalaryAssignments EmployeeSalaryAssignment[]
   payrollLineSalaryComponents PayrollLineSalaryComponent[]
   departments              Department[]
+  unpaidLeave              UnpaidLeave[]
+  payAdjustments           PayAdjustment[]
+  taxDetails               EmployeeTaxDetails[]
+  clients                  Client[]
+  projects                 Project[]
+  domains                  Domain[]
+  virtualMachines          VirtualMachine[]
 
   @@map("companies")
 }
@@ -101,6 +115,10 @@ model User {
   mfaSecretEnc    String?    @map("mfa_secret_enc")
   failedLoginCount Int       @default(0) @map("failed_login_count")
   lockedUntil     DateTime?  @map("locked_until")
+  /// Set when someone else chose the password. Nothing else works until it is changed.
+  mustChangePassword Boolean @default(false) @map("must_change_password")
+  /// Sessions started before this have ended.
+  sessionsFrom    DateTime?  @map("sessions_from")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
   createdBy       BigInt?    @map("created_by")
@@ -175,6 +193,8 @@ model Employee {
   dateOfJoining    DateTime       @map("date_of_joining") @db.Date
   dateOfLeaving    DateTime?      @map("date_of_leaving") @db.Date
   status           EmployeeStatus @default(active)
+  /// For professional tax. Empty means the company's state.
+  workState        String?        @map("work_state")
   managerId        BigInt?        @map("manager_id")
 
   basicSalaryPaise BigInt         @default(0) @map("basic_salary_paise")
@@ -199,11 +219,17 @@ model Employee {
   /// `department` must be a name from this list.
   departmentEntry           Department?                @relation(fields: [companyId, department], references: [companyId, name], onDelete: Restrict, onUpdate: Cascade)
 
+  ledProjects Project[]
+  unpaidLeave UnpaidLeave[]
+  adjustments PayAdjustment[]
+  taxDetails  EmployeeTaxDetails[]
+
   @@unique([companyId, employeeCode])
   @@index([companyId, department])
   @@index([companyId])
   @@index([companyId, status])
   @@map("employees")
+  @@unique([companyId, id])
 }
 
 model Department {
@@ -231,6 +257,9 @@ model PayrollRun {
   status               PayrollRunStatus @default(generated)
   generatedAt          DateTime         @default(now()) @map("generated_at")
   generatedBy          BigInt?          @map("generated_by")
+  /// Set while the run is locked. The database refuses changes to a locked run.
+  lockedAt             DateTime?        @map("locked_at")
+  lockedBy             BigInt?          @map("locked_by")
   employeeCount        Int              @default(0) @map("employee_count")
   totalGrossPaise      BigInt           @default(0) @map("total_gross_paise")
   totalDeductionsPaise BigInt           @default(0) @map("total_deductions_paise")
@@ -260,6 +289,14 @@ model PayrollRunLine {
   grossSalaryPaise BigInt   @default(0) @map("gross_salary_paise")
   deductionsPaise  BigInt   @default(0) @map("deductions_paise")
   netSalaryPaise   BigInt   @default(0) @map("net_salary_paise")
+  /// What counts as salary income. Empty on payslips made before 24 Dec 2026.
+  taxablePaise     BigInt?  @map("taxable_paise")
+  /// Earlier pay this year is unknown, so the income tax may be too low.
+  taxCheck         Boolean  @default(false) @map("tax_check")
+  /// The days behind the amounts. Empty on payslips made before 24 Dec 2026.
+  monthDays        Int?     @map("month_days")
+  paidDays         Decimal? @map("paid_days") @db.Decimal(3, 1)
+  unpaidLeaveDays  Decimal? @map("unpaid_leave_days") @db.Decimal(3, 1)
   createdAt        DateTime @default(now()) @map("created_at")
 
   company          Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -366,4 +403,214 @@ model PayrollLineSalaryComponent {
   @@index([payrollLineId])
   @@index([companyId])
   @@map("payroll_line_salary_components")
+}
+
+/// Kept apart from the payroll run, so it survives when a draft is worked out again.
+model UnpaidLeave {
+  id         BigInt   @id @default(autoincrement())
+  companyId  BigInt   @map("company_id")
+  employeeId BigInt   @map("employee_id")
+  period     String
+  days       Decimal  @db.Decimal(3, 1)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  updatedBy  BigInt?  @map("updated_by")
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, period, employeeId])
+  @@map("unpaid_leave")
+}
+
+enum PayAdjustmentKind {
+  bonus
+  incentive
+  overtime
+  arrears
+  reimbursement
+  advance_paid
+  advance_recovery
+  fine
+  other_deduction
+
+  @@map("pay_adjustment_kind")
+}
+
+/// A one-off addition or deduction in one month. Kept apart from the run, like unpaid leave.
+model PayAdjustment {
+  id          BigInt            @id @default(autoincrement())
+  companyId   BigInt            @map("company_id")
+  employeeId  BigInt            @map("employee_id")
+  period      String
+  kind        PayAdjustmentKind
+  label       String?
+  amountPaise BigInt            @map("amount_paise")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  createdBy   BigInt?           @map("created_by")
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([companyId, period])
+  @@map("pay_adjustments")
+}
+
+enum TdsMethod {
+  automatic
+  fixed
+  none
+
+  @@map("tds_method")
+}
+
+/// How one person's income tax is worked out in one financial year.
+model EmployeeTaxDetails {
+  id                 BigInt    @id @default(autoincrement())
+  companyId          BigInt    @map("company_id")
+  employeeId         BigInt    @map("employee_id")
+  financialYear      String    @map("financial_year")
+  method             TdsMethod @default(automatic)
+  fixedMonthlyPaise  BigInt    @default(0) @map("fixed_monthly_paise")
+  /// Taxable salary and tax this year that the app's own payslips don't show.
+  earlierIncomePaise BigInt    @default(0) @map("earlier_income_paise")
+  earlierTdsPaise    BigInt    @default(0) @map("earlier_tds_paise")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  updatedBy          BigInt?   @map("updated_by")
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, employeeId, financialYear])
+  @@map("employee_tax_details")
+}
+
+enum ClientStatus {
+  lead
+  active
+  inactive
+}
+
+enum ProjectStatus {
+  planned
+  active
+  on_hold
+  completed
+}
+
+enum VmStatus {
+  running
+  stopped
+  retired
+}
+
+model Client {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId BigInt @map("company_id")
+
+  name        String
+  status      ClientStatus @default(active)
+  contactName String?      @map("contact_name")
+  email       String?
+  phone       String?
+  gstin       String?
+  notes       String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  projects        Project[]
+  domains         Domain[]
+  virtualMachines VirtualMachine[]
+
+  // The database also has a unique index on the name that ignores capitals.
+  @@unique([companyId, id])
+  @@map("clients")
+}
+
+model Project {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId BigInt @map("company_id")
+
+  name      String
+  status    ProjectStatus @default(active)
+  clientId  String?       @map("client_id") @db.Uuid
+  leadId    BigInt?       @map("lead_id")
+  startDate DateTime?     @map("start_date") @db.Date
+  dueDate   DateTime?     @map("due_date") @db.Date
+  notes     String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
+  lead Employee? @relation(fields: [companyId, leadId], references: [companyId, id], onDelete: NoAction)
+
+  domains         Domain[]
+  virtualMachines VirtualMachine[]
+
+  @@unique([companyId, id])
+  @@index([companyId, clientId])
+  @@index([companyId, leadId])
+  @@map("projects")
+}
+
+/// Domains and VMs belong to a project, or straight to a client. With a project that has a
+/// client, clientId stays empty and the project's client counts.
+model Domain {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId BigInt @map("company_id")
+
+  name            String
+  projectId       String?   @map("project_id") @db.Uuid
+  clientId        String?   @map("client_id") @db.Uuid
+  registrar       String?
+  expiresOn       DateTime? @map("expires_on") @db.Date
+  autoRenew       Boolean   @default(false) @map("auto_renew")
+  yearlyCostPaise BigInt?   @map("yearly_cost_paise")
+  notes           String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
+  project Project? @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, name])
+  @@index([companyId, clientId])
+  @@index([companyId, projectId])
+  @@map("domains")
+}
+
+model VirtualMachine {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId BigInt @map("company_id")
+
+  name             String
+  status           VmStatus  @default(running)
+  projectId        String?   @map("project_id") @db.Uuid
+  clientId         String?   @map("client_id") @db.Uuid
+  provider         String?
+  ipAddress        String?   @map("ip_address")
+  operatingSystem  String?   @map("operating_system")
+  cpuCores         Int?      @map("cpu_cores")
+  ramGb            Int?      @map("ram_gb")
+  diskGb           Int?      @map("disk_gb")
+  renewsOn         DateTime? @map("renews_on") @db.Date
+  monthlyCostPaise BigInt?   @map("monthly_cost_paise")
+  notes            String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
+  project Project? @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, clientId])
+  @@index([companyId, projectId])
+  @@map("virtual_machines")
 }

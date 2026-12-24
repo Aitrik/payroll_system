@@ -41,7 +41,7 @@ export function AppLayout() {
       <main
         id="main"
         tabIndex={-1}
-        className="bg-background min-h-0 min-w-0 flex-1 overflow-y-auto border-t outline-none lg:my-2 lg:mr-2 lg:rounded-xl lg:border lg:shadow-xs"
+        className="bg-background relative min-h-0 min-w-0 flex-1 overflow-y-auto border-t outline-none lg:my-2 lg:mr-2 lg:rounded-xl lg:border lg:shadow-xs"
       >
         <div className="mx-auto max-w-350 p-4 sm:p-6">
           <Outlet />

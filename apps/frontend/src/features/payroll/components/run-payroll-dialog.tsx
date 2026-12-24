@@ -20,7 +20,7 @@ export function RunPayrollDialog({ runs, onClose, onCreated }: RunPayrollDialogP
     defaultValues: { month: String(now.getMonth() + 1), year: String(now.getFullYear()) },
   });
   const period = toPeriod(Number(form.watch("year")), Number(form.watch("month")));
-  const alreadyRun = runs.some((run) => run.period === period);
+  const existing = runs.find((run) => run.period === period);
   const years = [1, 0, -1, -2].map((offset) => String(now.getFullYear() + offset));
 
   return (
@@ -32,11 +32,14 @@ export function RunPayrollDialog({ runs, onClose, onCreated }: RunPayrollDialogP
       pending={generate.isPending}
       error={
         generate.error ??
-        (alreadyRun && `Payroll for ${formatPeriod(period)} has already been run. Delete that run first to redo it.`)
+        (existing &&
+          (existing.status === "locked"
+            ? `Payroll for ${formatPeriod(period)} is confirmed, so it can't be run again.`
+            : `Payroll for ${formatPeriod(period)} has already been run. Open that month and choose Recalculate to redo it.`))
       }
       onClose={onClose}
       onSubmit={() => {
-        if (alreadyRun) return;
+        if (existing) return;
         generate.mutate(period, {
           onSuccess: (run) => {
             onCreated(run.id);
@@ -50,8 +53,8 @@ export function RunPayrollDialog({ runs, onClose, onCreated }: RunPayrollDialogP
         <SelectField control={form.control} name="year" label="Year" options={years.map((y) => ({ value: y, label: y }))} />
       </div>
       <p className="text-muted-foreground text-sm">Financial year {financialYearOf(period)}</p>
-      <p className="bg-warning-soft text-warning rounded-lg px-3 py-2.5 text-sm">
-        Part months aren't worked out yet: people who joined or left during the month get full pay.
+      <p className="bg-info-soft text-info rounded-lg px-3 py-2.5 text-sm">
+        People who joined or left during the month are paid for their days only. You can add unpaid leave, bonuses and deductions to the draft afterwards.
       </p>
     </FormDialog>
   );

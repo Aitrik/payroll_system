@@ -11,7 +11,7 @@ import { Button } from "@/shared/components/ui/button";
 import { formatRupees } from "@/shared/utils/format";
 import { useDownloadPayslips } from "../hooks/use-payroll";
 import type { PayrollLine, PayrollRunDetail } from "../schemas/payroll.schemas";
-import { lineIssue, runExcelColumns } from "../service/payroll.service";
+import { lineIssue, paidDaysText, runExcelColumns } from "../service/payroll.service";
 import { PayslipSheet } from "./payslip-sheet";
 
 interface PayrollLinesTableProps {
@@ -45,14 +45,14 @@ export function PayrollLinesTable({ run, error, onRetry }: PayrollLinesTableProp
 
   const excel = { fileName: `Payroll ${run?.period ?? ""}`, columns: run ? runExcelColumns(run) : [] };
 
-  const columns = useMemo<ColumnDef<PayrollLine, string | undefined>[]>(
+  const columns = useMemo<ColumnDef<PayrollLine>[]>(
     () => [
       {
         accessorKey: "employeeName",
         header: "Employee",
         cell: ({ row }) => <Person name={row.original.employeeName} detail={row.original.employeeCode} />,
       },
-      { id: "department", accessorFn: (l) => l.department ?? undefined, sortUndefined: "last", sortDescFirst: false, header: "Department", cell: (c) => c.getValue() || "—" },
+      { id: "department", accessorFn: (l) => l.department ?? undefined, sortUndefined: "last", sortDescFirst: false, header: "Department", cell: ({ row }) => row.original.department || "—" },
       {
         id: "check",
         accessorFn: (l) => lineIssue(l)?.label ?? "OK",
@@ -61,6 +61,14 @@ export function PayrollLinesTable({ run, error, onRetry }: PayrollLinesTableProp
           const issue = lineIssue(row.original);
           return issue ? <StatusBadge tone={issue.tone}>{issue.label}</StatusBadge> : <StatusBadge tone="success">OK</StatusBadge>;
         },
+      },
+      {
+        id: "paidDays",
+        accessorFn: (l) => l.paidDays ?? undefined,
+        sortUndefined: "last",
+        header: "Paid days",
+        meta: { numeric: true },
+        cell: ({ row }) => paidDaysText(row.original) ?? "—",
       },
       {
         accessorKey: "grossSalaryRupees",

@@ -8,6 +8,10 @@ function withoutEmptyChoices<T extends { gender: string; dateOfBirth: string }>(
   return { ...values, gender: values.gender || undefined, dateOfBirth: values.dateOfBirth || undefined };
 }
 
+/** Terminated without a last working day: payroll can't tell what they are owed, so it leaves them out. */
+export const missingLeavingDate = (employees: Employee[]) =>
+  employees.filter((e) => e.status === "terminated" && !e.dateOfLeaving);
+
 export const employeesService = {
   list: employeesApi.list,
   get: employeesApi.get,

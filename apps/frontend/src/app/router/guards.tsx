@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation, useSearchParams } from "react-router";
 import { ROUTE_PERMISSIONS, ROUTES } from "@/config/routes";
-import { safeNextPath, useCan, useSession, useSessionExpiry } from "@/features/auth";
+import { FirstPasswordScreen, safeNextPath, useCan, useSession, useSessionExpiry } from "@/features/auth";
 import { ErrorState, PageLoader } from "@/shared/components/states";
 import { ForbiddenPage } from "./status-pages";
 
@@ -10,7 +10,7 @@ export function RequireSession() {
   const location = useLocation();
 
   if (isPending) return <PageLoader className="min-h-dvh" />;
-  if (user) return <Outlet />;
+  if (user) return user.mustChangePassword ? <FirstPasswordScreen /> : <Outlet />;
   // The server being down doesn't mean the user is signed out.
   if (error) return <ErrorState error={error} onRetry={refetch} />;
 

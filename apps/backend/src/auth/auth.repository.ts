@@ -3,25 +3,26 @@ import type { Prisma, User } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant, withBypassRls } from "../common/database/prisma.js";
 
-const WITH_COMPANY_NAME = { company: { select: { name: true } } } satisfies Prisma.UserInclude;
+const WITH_COMPANY = { company: { select: { name: true, logo: true } } } satisfies Prisma.UserInclude;
 
 export class AuthRepository {
   constructor(private readonly db: DbClient) {}
 
   findUserByEmailGlobal(email: string) {
     return withBypassRls(this.db, (tx) =>
-      tx.user.findFirst({ where: { email: email.toLowerCase() }, include: WITH_COMPANY_NAME }),
+      tx.user.findFirst({ where: { email: email.toLowerCase() }, include: WITH_COMPANY }),
     );
   }
 
   findUserById(companyId: bigint, userId: bigint) {
     return withTenant(this.db, companyId, (tx) =>
-      tx.user.findFirst({ where: { id: userId, companyId }, include: WITH_COMPANY_NAME }),
+      tx.user.findFirst({ where: { id: userId, companyId }, include: WITH_COMPANY }),
     );
   }
 
   createCompanyWithAdmin(data: {
     companyName: string;
+    companyLogo: string | null;
     timezone: string;
     adminEmail: string;
     passwordHash: string;
@@ -32,6 +33,7 @@ export class AuthRepository {
       const company = await tx.company.create({
         data: {
           name: data.companyName,
+          logo: data.companyLogo,
           timezone: data.timezone,
         },
       });

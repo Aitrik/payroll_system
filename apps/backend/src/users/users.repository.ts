@@ -1,6 +1,7 @@
 import type { Prisma, UserRole, UserStatus } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
+import { assertEmailFree } from "./logins.js";
 import type { PageQuery } from "../common/http/request.js";
 
 export interface CreateUserOptions {
@@ -83,6 +84,7 @@ export class UsersRepository {
   }
 
   async create(opts: CreateUserOptions) {
+    await assertEmailFree(this.db, opts.email);
     return withTenant(this.db, opts.companyId, async (tx) => {
       return tx.user.create({
         data: {
@@ -91,6 +93,7 @@ export class UsersRepository {
           lastName: opts.lastName,
           email: opts.email.toLowerCase(),
           passwordHash: opts.passwordHash,
+          mustChangePassword: true,
           role: opts.role,
           status: opts.status,
           createdBy: opts.createdBy,

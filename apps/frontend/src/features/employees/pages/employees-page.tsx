@@ -20,7 +20,7 @@ import { useDebounce } from "@/shared/hooks/use-debounce";
 import type { ExcelColumn } from "@/shared/utils/excel";
 import { formatDate } from "@/shared/utils/format";
 import { AddEmployeeSheet } from "../components/add-employee-sheet";
-import { EditEmployeeSheet } from "../components/edit-employee-sheet";
+import { EditEmployeeById } from "../components/edit-employee-by-id";
 import { EmployeeStatusBadge, PfBadge } from "../components/employee-badges";
 import { EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, labelOf } from "../constants/employee-options";
 import { useEmployees } from "../hooks/use-employees";
@@ -199,7 +199,7 @@ export default function EmployeesPage() {
         }
       />
       {adding && <AddEmployeeSheet onClose={() => setAdding(false)} />}
-      {editing && <EditEmployeeSheet employee={editing} onClose={() => setEditing(null)} />}
+      {editing && <EditEmployeeById id={editing.id} onClose={() => setEditing(null)} />}
       {settingSalary && <AssignSalaryDialog employee={settingSalary} onClose={() => setSettingSalary(null)} />}
     </Page>
   );

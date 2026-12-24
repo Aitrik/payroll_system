@@ -46,6 +46,8 @@ export interface AuthUserResponse {
   role: string;
   companyId: string;
   companyName: string;
+  /** A small PNG as a data URL. */
+  companyLogo: string | null;
   mfaEnabled: boolean;
 }
 

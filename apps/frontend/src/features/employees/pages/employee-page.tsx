@@ -2,6 +2,8 @@ import { IndianRupee, Pencil } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { ROUTES } from "@/config/routes";
+import { EmployeeTaxPanel } from "@/features/deductions";
+import { EmployeeLoginPanel } from "@/features/logins";
 import { AssignmentsTable, AssignSalaryDialog, describeSalary, useCurrentSalaries } from "@/features/salary-structure";
 import { DetailList } from "@/shared/components/detail-list";
 import { Page } from "@/shared/components/page";
@@ -59,6 +61,7 @@ export default function EmployeePage() {
               { label: "Employment type", value: labelOf(EMPLOYMENT_TYPES, employee.employmentType) },
               { label: "Joined", value: formatDate(employee.dateOfJoining) },
               { label: "Department", value: employee.department },
+              ...(employee.dateOfLeaving ? [{ label: "Last working day", value: formatDate(employee.dateOfLeaving) }] : []),
             ]}
           />
         </Panel>
@@ -98,6 +101,10 @@ export default function EmployeePage() {
             ]}
           />
         </Panel>
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <EmployeeLoginPanel employeeId={employee.id} name={employee.name} hasLeft={employee.status === "terminated"} />
+        <EmployeeTaxPanel employeeId={employee.id} name={employee.name} />
       </div>
       <AssignmentsTable employeeId={employee.id} />
 

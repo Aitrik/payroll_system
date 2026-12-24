@@ -1,7 +1,7 @@
 import { env } from "@/config/env";
 import { ENDPOINTS, toApiError } from "@/shared/api";
 import { authApi } from "../api/auth.api";
-import type { LoginForm, RegisterForm, SessionUser } from "../schemas/auth.schemas";
+import type { ChangePasswordForm, LoginForm, RegisterForm, SessionUser } from "../schemas/auth.schemas";
 
 export const authService = {
   /** The signed-in user, or null when nobody is. */
@@ -22,6 +22,7 @@ export const authService = {
   async register(form: RegisterForm): Promise<SessionUser> {
     await authApi.register({
       companyName: form.companyName,
+      companyLogo: form.companyLogo,
       adminEmail: form.email,
       adminPassword: form.password,
       adminFirstName: form.firstName,
@@ -30,6 +31,11 @@ export const authService = {
     return authService.login({ email: form.email, password: form.password, totpCode: "" });
   },
 
+  async changePassword({ currentPassword, newPassword }: ChangePasswordForm): Promise<SessionUser> {
+    return (await authApi.changePassword({ currentPassword, newPassword })).user;
+  },
+
+  saveCompanyLogo: authApi.saveCompanyLogo,
   logout: authApi.logout,
   enrollMfa: authApi.enrollMfa,
   verifyMfa: authApi.verifyMfa,

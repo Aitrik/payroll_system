@@ -12,6 +12,7 @@ import {
   verifyRefreshToken,
   parseDurationToMs,
 } from "../common/auth/jwt.js";
+import { forgetSession } from "../common/auth/session-check.js";
 import { AuthRepository } from "./auth.repository.js";
 import { writeAuditLog } from "../common/audit/audit.service.js";
 import {
@@ -32,7 +33,7 @@ export class AuthService {
     this.fieldKey = getFieldEncryptionKeyBuffer(env);
   }
 
-  async register(input: RegisterRequest, ipAddress?: string): Promise<AuthSuccessResponse> {
+  async register(input: RegisterRequest & { companyLogo?: string | null }, ipAddress?: string): Promise<AuthSuccessResponse> {
     const existing = await this.repo.findUserByEmailGlobal(input.adminEmail);
     if (existing) {
       throw new ConflictError("An account with this email already exists");
@@ -41,6 +42,7 @@ export class AuthService {
     const passwordHash = await hashPassword(input.adminPassword);
     const { company, user } = await this.repo.createCompanyWithAdmin({
       companyName: input.companyName,
+      companyLogo: input.companyLogo ?? null,
       timezone: input.timezone,
       adminEmail: input.adminEmail,
       passwordHash,
@@ -160,6 +162,23 @@ export class AuthService {
     }
   }
 
+  /** Ends every other session. The caller gets fresh cookies for this one. */
+  async changePassword(companyId: bigint, userId: bigint, currentPassword: string, newPassword: string) {
+    const user = await this.repo.findUserById(companyId, userId);
+    if (!user) throw new UnauthorizedError("User not found");
+    if (!(await verifyPassword(user.passwordHash, currentPassword))) throw new ValidationError("Your current password isn't right");
+    if (currentPassword === newPassword) throw new ValidationError("Choose a password you aren't using now");
+
+    const passwordHash = await hashPassword(newPassword);
+    await this.repo.revokeAllUserRefreshTokens(companyId, userId);
+    const changed = { passwordHash, mustChangePassword: false, sessionsFrom: new Date() };
+    await this.repo.updateUser(companyId, userId, changed);
+    forgetSession(userId);
+    const tokens = await this.issueTokens(companyId, userId, user.role);
+    await writeAuditLog(this.db, { companyId, actorId: userId, action: "auth.password_changed", entityType: "user", entityId: userId.toString() });
+    return { response: { user: this.toUserResponse({ ...user, ...changed }) }, ...tokens };
+  }
+
   async enrollMfa(companyId: bigint, userId: bigint): Promise<MfaEnrollResponse> {
     const user = await this.repo.findUserById(companyId, userId);
     if (!user) {
@@ -245,8 +264,9 @@ export class AuthService {
     lastName: string;
     role: string;
     companyId: bigint;
-    company: { name: string };
+    company: { name: string; logo: string | null };
     mfaEnabled: boolean;
+    mustChangePassword: boolean;
   }) {
     return {
       id: user.id.toString(),
@@ -256,7 +276,9 @@ export class AuthService {
       role: user.role,
       companyId: user.companyId.toString(),
       companyName: user.company.name,
+      companyLogo: user.company.logo,
       mfaEnabled: user.mfaEnabled,
+      mustChangePassword: user.mustChangePassword,
     };
   }
 }

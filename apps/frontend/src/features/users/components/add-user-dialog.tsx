@@ -37,7 +37,7 @@ export function AddUserDialog({ onClose }: { onClose: () => void }) {
         control={form.control}
         name="password"
         label="First password"
-        hint="At least 8 characters."
+        hint="At least 8 characters. They choose their own when they first sign in."
         autoComplete="new-password"
       />
       <SelectField

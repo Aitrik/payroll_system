@@ -14,6 +14,8 @@ export const employeeSchema = z.object({
   designation: nullableText,
   employmentType: z.enum(["full_time", "part_time", "contract", "intern"]),
   dateOfJoining: nullableText,
+  dateOfLeaving: nullableText,
+  workState: nullableText,
   status: z.enum(["active", "probation", "on_leave", "terminated"]),
   phone: nullableText,
   personalEmail: nullableText,
@@ -25,6 +27,7 @@ export const employeeSchema = z.object({
   pincode: nullableText,
   basicSalaryRupees: z.number(),
   annualCtcRupees: z.number(),
+  /** Lists show only the end of these three. A single employee has them in full. */
   panNumber: nullableText,
   pfNumber: nullableText,
   esiNumber: nullableText,
@@ -51,6 +54,9 @@ const profileFields = {
   designation: text,
   employmentType: employeeSchema.shape.employmentType,
   dateOfJoining: isoDate("Choose the joining date"),
+  /** Only asked when editing. */
+  dateOfLeaving: text,
+  workState: text,
   status: employeeSchema.shape.status,
   panNumber: optionalCode(/^[A-Z]{5}\d{4}[A-Z]$/, "A PAN looks like ABCDE1234F"),
   pfNumber: text,
@@ -59,7 +65,13 @@ const profileFields = {
   ifscCode: optionalCode(/^[A-Z]{4}0[A-Z0-9]{6}$/, "An IFSC looks like HDFC0001234"),
 };
 
-export const editEmployeeSchema = z.object(profileFields);
+export const editEmployeeSchema = z
+  .object(profileFields)
+  .superRefine((e, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["dateOfLeaving"], message });
+    if (e.status === "terminated" && !e.dateOfLeaving) issue("Enter their last working day, so their last pay is right");
+    if (e.dateOfLeaving && e.dateOfLeaving < e.dateOfJoining) issue("This is before the joining date");
+  });
 export type EditEmployeeForm = z.output<typeof editEmployeeSchema>;
 
 export const newEmployeeSchema = z

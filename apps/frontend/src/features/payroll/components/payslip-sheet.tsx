@@ -1,14 +1,16 @@
 import { Download } from "lucide-react";
+import { DetailList } from "@/shared/components/detail-list";
 import { Person } from "@/shared/components/person";
 import { Button } from "@/shared/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/components/ui/sheet";
 import { formatRupees } from "@/shared/utils/format";
 import { formatPeriod } from "@/shared/utils/period";
 import { useDownloadPayslips } from "../hooks/use-payroll";
-import type { PayrollLine, PayrollRunDetail } from "../schemas/payroll.schemas";
+import type { PayrollLine, PayslipRun } from "../schemas/payroll.schemas";
+import { hasNoSalary, paidDaysText } from "../service/payroll.service";
 
 interface PayslipSheetProps {
-  run: PayrollRunDetail;
+  run: PayslipRun;
   line: PayrollLine;
   onClose: () => void;
 }
@@ -16,14 +18,15 @@ interface PayslipSheetProps {
 export function PayslipSheet({ run, line, onClose }: PayslipSheetProps) {
   const download = useDownloadPayslips();
   const rows = (type: "earning" | "deduction") =>
-    line.salaryComponents.filter((c) => c.componentType === type).map((c) => ({ label: c.componentName, amount: c.amountRupees }));
+    line.salaryComponents.filter((c) => c.componentType === type).map((c) => ({ key: c.id, label: c.componentName, amount: c.amountRupees }));
   const noStructure = line.salaryComponents.length === 0;
+  const noSalary = hasNoSalary(line);
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full gap-0 sm:max-w-md">
         <SheetHeader className="border-b p-5">
-          <SheetTitle>Payslip</SheetTitle>
+          <SheetTitle>{run.status === "locked" ? "Payslip" : "Draft payslip"}</SheetTitle>
           <SheetDescription>{formatPeriod(run.period)}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-6 overflow-y-auto p-5">
@@ -31,14 +34,22 @@ export function PayslipSheet({ run, line, onClose }: PayslipSheetProps) {
             name={line.employeeName}
             detail={[line.employeeCode, line.designation, line.department].filter(Boolean).join(" · ")}
           />
-          {noStructure && (
+          {line.paidDays !== null && (
+            <DetailList
+              items={[
+                { label: "Paid days", value: paidDaysText(line) },
+                { label: "Unpaid leave", value: line.unpaidLeaveDays ? `${line.unpaidLeaveDays} days` : "None" },
+              ]}
+            />
+          )}
+          {noSalary && (
             <p className="bg-warning-soft text-warning rounded-lg px-3 py-2.5 text-sm">
-              No salary was set for this employee, so only the Basic on their record was used and nothing was deducted.
+              No salary was set, so only the Basic on the employee record was used, without PF.
             </p>
           )}
           <Amounts
             title="Earnings"
-            rows={noStructure ? [{ label: "Basic", amount: line.basicSalaryRupees }] : rows("earning")}
+            rows={noStructure ? [{ key: "basic", label: "Basic", amount: line.basicSalaryRupees }] : rows("earning")}
             totalLabel="Gross pay"
             total={line.grossSalaryRupees}
           />
@@ -61,7 +72,7 @@ export function PayslipSheet({ run, line, onClose }: PayslipSheetProps) {
 
 interface AmountsProps {
   title: string;
-  rows: { label: string; amount: number }[];
+  rows: { key: string; label: string; amount: number }[];
   totalLabel: string;
   total: number;
 }
@@ -72,7 +83,7 @@ function Amounts({ title, rows, totalLabel, total }: AmountsProps) {
       <h3 className="mb-2 text-sm font-semibold">{title}</h3>
       <dl className="space-y-2 text-sm">
         {rows.map((row) => (
-          <div key={row.label} className="flex justify-between gap-4">
+          <div key={row.key} className="flex justify-between gap-4">
             <dt className="text-muted-foreground">{row.label}</dt>
             <dd className="tabular-nums">{formatRupees(row.amount)}</dd>
           </div>

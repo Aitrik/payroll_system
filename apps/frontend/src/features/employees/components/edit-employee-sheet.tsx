@@ -26,7 +26,16 @@ export function EditEmployeeSheet({ employee, onClose }: { employee: Employee; o
         <TextField control={form.control} name="firstName" label="First name" />
         <TextField control={form.control} name="lastName" label="Last name" />
       </FormSection>
-      <JobFields control={form.control} />
+      <JobFields control={form.control}>
+        <TextField
+          control={form.control}
+          name="dateOfLeaving"
+          label="Last working day"
+          type="date"
+          hint="When they leave. Payroll pays them up to this day and then stops."
+          optional
+        />
+      </JobFields>
       <PersonalFields control={form.control} />
       <StatutoryFields control={form.control} />
     </FormDialog>

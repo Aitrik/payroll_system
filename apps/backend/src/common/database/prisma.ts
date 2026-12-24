@@ -30,11 +30,13 @@ export async function withTenant<T>(
   db: DbClient,
   companyId: bigint,
   fn: (tx: DbClient) => Promise<T>,
+  /** Only for work that can take longer than the usual 5 seconds, such as a payroll run. */
+  timeout?: number,
 ): Promise<T> {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.current_company_id', ${companyId.toString()}, true), set_config('role', 'payroll_app', true)`;
     return fn(tx as DbClient);
-  });
+  }, { timeout });
 }
 
 /**

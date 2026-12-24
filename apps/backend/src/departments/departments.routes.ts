@@ -6,7 +6,7 @@ import { DepartmentsController } from "./departments.controller.js";
 import { DepartmentsRepository } from "./departments.repository.js";
 
 export function createDepartmentsRouter(db: DbClient, env: Env): Router {
-  const router = createProtectedRouter(env, "company_admin", "hr");
+  const router = createProtectedRouter(db, env, "company_admin", "hr");
   const controller = new DepartmentsController(new DepartmentsRepository(db));
 
   router.get("/", controller.list);

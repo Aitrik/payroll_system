@@ -11,7 +11,7 @@ export function AttentionPanel({ items }: { items: AttentionItem[] | undefined }
       {!items ? (
         <Skeleton className="h-32 w-full" />
       ) : items.length === 0 ? (
-        <EmptyState icon={CircleCheck} title="Nothing to fix" description="Every employee is ready for payroll." />
+        <EmptyState icon={CircleCheck} title="Nothing to fix" description="Payroll is ready and no renewals are due." />
       ) : (
         <ul className="-mx-2 divide-y">
           {items.map((item) => (

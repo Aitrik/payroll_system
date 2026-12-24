@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { z } from "zod";
 import {
   registerRequestSchema,
   loginRequestSchema,
@@ -7,7 +8,14 @@ import {
 import type { AuthService } from "./auth.service.js";
 import type { Env } from "../config/env.js";
 import { setAuthCookies, clearAuthCookies } from "../common/auth/cookies.js";
+import { logoSchema } from "../company/logo.js";
 import { currentUser, getRequestContext } from "../common/context/request-context.js";
+
+const registerSchema = registerRequestSchema.extend({ companyLogo: logoSchema.nullish() });
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(8).max(128),
+});
 
 export class AuthController {
   constructor(
@@ -16,7 +24,7 @@ export class AuthController {
   ) {}
 
   register = async (req: Request, res: Response): Promise<void> => {
-    const body = registerRequestSchema.parse(req.body);
+    const body = registerSchema.parse(req.body);
     const result = await this.authService.register(body, req.ip);
     res.status(201).json(result);
   };
@@ -47,6 +55,14 @@ export class AuthController {
     const { companyId, userId } = currentUser();
     const result = await this.authService.me(companyId, userId);
     res.json(result);
+  };
+
+  changePassword = async (req: Request, res: Response): Promise<void> => {
+    const { companyId, userId } = currentUser();
+    const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+    const { response, accessToken, refreshToken } = await this.authService.changePassword(companyId, userId, currentPassword, newPassword);
+    setAuthCookies(this.env, res, accessToken, refreshToken);
+    res.json(response);
   };
 
   mfaEnroll = async (_req: Request, res: Response): Promise<void> => {

@@ -35,10 +35,11 @@ export function createAuthRouter(controller: AuthController, env: Env, db: DbCli
 }
 
 /** For every signed-in user, whatever their role. */
-export function createProtectedAuthRouter(controller: AuthController, env: Env): Router {
+export function createProtectedAuthRouter(controller: AuthController, env: Env, db: DbClient): Router {
   const router = Router();
-  router.use(createAuthMiddleware(env));
+  router.use(createAuthMiddleware(db, env));
   router.get("/me", controller.me);
+  router.post("/change-password", controller.changePassword);
   router.post("/mfa/enroll", controller.mfaEnroll);
   router.post("/mfa/verify", controller.mfaVerify);
   return router;

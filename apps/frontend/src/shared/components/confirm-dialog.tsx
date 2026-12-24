@@ -15,12 +15,14 @@ interface ConfirmDialogProps {
   description: ReactNode;
   confirmLabel: string;
   loading?: boolean;
+  /** For actions that can be undone. The default is red. */
+  tone?: "destructive" | "default" | "success";
   onConfirm: () => void;
   onClose: () => void;
 }
 
-/** Asks before anything that can't be undone. */
-export function ConfirmDialog({ title, description, confirmLabel, loading, onConfirm, onClose }: ConfirmDialogProps) {
+/** Asks before anything important or permanent. */
+export function ConfirmDialog({ title, description, confirmLabel, loading, tone = "destructive", onConfirm, onClose }: ConfirmDialogProps) {
   return (
     <AlertDialog open onOpenChange={(open) => !open && !loading && onClose()}>
       <AlertDialogContent>
@@ -30,7 +32,7 @@ export function ConfirmDialog({ title, description, confirmLabel, loading, onCon
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
-          <Button variant="destructive" loading={loading} onClick={onConfirm}>
+          <Button variant={tone} loading={loading} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </AlertDialogFooter>

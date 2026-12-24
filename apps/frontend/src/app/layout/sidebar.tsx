@@ -13,11 +13,11 @@ import { cn } from "@/shared/utils/cn";
 import { initials } from "@/shared/utils/format";
 import { useUiStore } from "@/store/ui.store";
 
-export function Brand() {
-  const { companyName } = useCurrentUser();
+export function Brand({ fullWidth }: { fullWidth?: boolean }) {
+  const { companyName, companyLogo } = useCurrentUser();
   return (
-    <Link to={ROUTES.dashboard} className="flex min-w-0 items-center gap-2.5">
-      <Logo name={companyName} />
+    <Link to={ROUTES.dashboard} className={cn("flex min-w-0 items-center gap-2.5", fullWidth && companyLogo && "w-full")}>
+      <Logo name={companyName} src={companyLogo} fullWidth={fullWidth} />
     </Link>
   );
 }
@@ -29,25 +29,45 @@ interface SidebarProps {
 
 export function Sidebar({ collapsed, onNavigate }: SidebarProps) {
   const can = useCan();
+  const hasLogo = !!useCurrentUser().companyLogo && !collapsed;
   const toggle = useUiStore((s) => s.toggleSidebar);
   const allowed = (item: NavItem) => !ROUTE_PERMISSIONS[item.to] || can(ROUTE_PERMISSIONS[item.to]);
 
   return (
-    <div className="flex h-full flex-col px-3 py-4">
-      <div className={cn("mb-5 flex h-8 items-center", collapsed ? "justify-center" : "justify-between pl-1.5")}>
-        {!collapsed && <Brand />}
+    <div className="group/sidebar flex h-full flex-col px-3 py-4">
+      <div
+        className={cn(
+          "relative mb-5 flex min-h-8 items-center",
+          collapsed ? "justify-center" : "justify-between",
+          !collapsed && !hasLogo && "pl-1.5",
+          hasLogo && "mb-4",
+          // Leaves room for the close button of the phone menu.
+          hasLogo && onNavigate && "pr-9",
+        )}
+      >
+        {!collapsed && <Brand fullWidth />}
         {!onNavigate && (
-          <Button variant="ghost" size="icon-sm" onClick={toggle} aria-label={collapsed ? "Expand menu" : "Collapse menu"}>
+          <Button
+            variant={hasLogo ? "outline" : "ghost"}
+            size="icon-sm"
+            onClick={toggle}
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            className={cn(
+              // Lies on top of the logo, so it stays out of sight until it is needed.
+              hasLogo &&
+                "absolute top-1 right-1 opacity-0 group-hover/sidebar:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+            )}
+          >
             <PanelLeft />
           </Button>
         )}
       </div>
 
-      <nav aria-label="Main" className="min-h-0 flex-1 space-y-5 overflow-y-auto">
-        {NAVIGATION.map((group) => (
+      <nav aria-label="Main" className="min-h-0 flex-1 space-y-5 overflow-y-auto [@media(max-height:760px)]:space-y-3 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]">
+        {NAVIGATION.filter((group) => group.items.some(allowed)).map((group) => (
           <div key={group.title}>
             {!collapsed && <p className="text-muted-foreground mb-1.5 px-2.5 text-xs">{group.title}</p>}
-            <ul className="space-y-0.5">
+            <ul className="space-y-0.5 [@media(max-height:680px)]:space-y-0">
               {group.items.filter(allowed).map((item) => (
                 <li key={item.to}>
                   <SidebarLink item={item} collapsed={collapsed} onNavigate={onNavigate} />
@@ -71,7 +91,7 @@ function SidebarLink({ item, collapsed, onNavigate }: { item: NavItem } & Sideba
       aria-label={collapsed ? item.label : undefined}
       className={({ isActive }) =>
         cn(
-          "focus-visible:ring-ring flex h-9 items-center gap-2.5 rounded-lg border border-transparent px-2.5 text-sm outline-none focus-visible:ring-2",
+          "focus-visible:ring-ring flex h-9 items-center [@media(max-height:760px)]:h-8 [@media(max-height:680px)]:h-7.5! gap-2.5 rounded-lg border border-transparent px-2.5 text-sm outline-none focus-visible:ring-2",
           collapsed && "justify-center px-0",
           isActive ? "bg-card border-border font-medium shadow-xs" : "text-muted-foreground hover:text-foreground hover:bg-card/60",
         )
