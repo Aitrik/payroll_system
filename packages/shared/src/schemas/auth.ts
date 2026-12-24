@@ -45,6 +45,7 @@ export interface AuthUserResponse {
   lastName: string;
   role: string;
   companyId: string;
+  companyName: string;
   mfaEnabled: boolean;
 }
 

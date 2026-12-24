@@ -1,52 +1,36 @@
-import type { EmployeeStatus, EmploymentType, Gender, Prisma } from "@prisma/client";
+import type { EmployeeStatus, Prisma } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
+import type { PageQuery } from "../common/http/request.js";
+import { requireDepartment } from "../departments/departments.repository.js";
 import { hashPassword } from "../common/crypto/password.js";
 
-export interface ListEmployeesOptions {
+export interface ListEmployeesOptions extends PageQuery {
   companyId: bigint;
-  page: number;
-  pageSize: number;
-  sortField: string;
-  sortOrder: "asc" | "desc";
   search?: string;
   department?: string;
-  status?: string;
+  status?: EmployeeStatus;
 }
 
 export interface CreateEmployeeOptions {
   companyId: bigint;
   createdBy: bigint;
+  /** They sign in to the portal with these. */
   workEmail: string;
   password: string;
-  firstName: string;
-  lastName: string;
-  dateOfBirth?: Date;
-  gender?: Gender;
-  phone?: string;
-  personalEmail?: string;
-  addressLine1?: string;
-  city?: string;
-  state?: string;
-  pincode?: string;
-  department?: string;
-  designation?: string;
-  employmentType: EmploymentType;
-  dateOfJoining: Date;
-  status: EmployeeStatus;
-  basicSalaryPaise: bigint;
-  annualCtcPaise: bigint;
-  panNumber?: string;
-  pfNumber?: string;
-  esiNumber?: string;
-  ifscCode?: string;
-  bankName?: string;
+  profile: Omit<Prisma.EmployeeUncheckedCreateInput, "companyId" | "employeeCode" | "userId" | "createdBy">;
 }
+
+/** null clears an optional field; a missing key leaves it unchanged. */
+export type UpdateEmployeeData = Omit<Prisma.EmployeeUncheckedUpdateInput, "id" | "publicId" | "companyId" | "createdBy" | "department"> & {
+  department?: string | null;
+};
 
 const SORTABLE = new Set(["employeeCode", "name", "department", "designation", "dateOfJoining", "status", "created_at"]);
 
 const SELECT = {
   id: true,
+  publicId: true,
   employeeCode: true,
   firstName: true,
   lastName: true,
@@ -71,24 +55,28 @@ const SELECT = {
   ifscCode: true,
   bankName: true,
   createdAt: true,
-} as const;
+} satisfies Prisma.EmployeeSelect;
+export type EmployeeRecord = Prisma.EmployeeGetPayload<{ select: typeof SELECT }>;
 
 export class EmployeesRepository {
   constructor(private readonly db: DbClient) {}
 
   async list(opts: ListEmployeesOptions) {
-    const { companyId, page, pageSize, search, department, status } = opts;
+    const { companyId, page, pageSize, sortOrder, search, department, status } = opts;
     const skip = (page - 1) * pageSize;
 
     const sortField = SORTABLE.has(opts.sortField) ? opts.sortField : "employeeCode";
-    const sortOrder: Prisma.SortOrder = opts.sortOrder === "desc" ? "desc" : "asc";
 
-    const orderBy: Prisma.EmployeeOrderByWithRelationInput | Prisma.EmployeeOrderByWithRelationInput[] =
+    const orderBy: Prisma.EmployeeOrderByWithRelationInput[] =
       sortField === "name"
         ? [{ firstName: sortOrder }, { lastName: sortOrder }]
         : sortField === "created_at"
-          ? { createdAt: sortOrder }
-          : ({ [sortField]: sortOrder } as Prisma.EmployeeOrderByWithRelationInput);
+          ? [{ createdAt: sortOrder }]
+          : sortField === "department" || sortField === "designation"
+            ? [{ [sortField]: { sort: sortOrder, nulls: "last" } }]
+            : [{ [sortField]: sortOrder }];
+    // Settles ties, so nobody is repeated or skipped between pages.
+    orderBy.push({ id: "asc" });
 
     const where: Prisma.EmployeeWhereInput = {
       companyId,
@@ -103,11 +91,19 @@ export class EmployeesRepository {
             ],
           }
         : {}),
-      ...(department ? { department: { contains: department, mode: "insensitive" } } : {}),
-      ...(status ? { status: { equals: status as EmployeeStatus } } : {}),
+      ...(department ? { department } : {}),
+      ...(status ? { status } : {}),
     };
 
     return withTenant(this.db, companyId, async (tx) => {
+      if (opts.sortField === "salary" || opts.sortField === "pf") {
+        const ids = await this.idsBySalary(tx, companyId, where, opts.sortField, sortOrder);
+        const pageIds = ids.slice(skip, skip + pageSize);
+        const found = await tx.employee.findMany({ where: { companyId, id: { in: pageIds } }, select: SELECT });
+        const byId = new Map(found.map((e) => [e.id, e]));
+        return { employees: pageIds.flatMap((id) => byId.get(id) ?? []), total: ids.length };
+      }
+
       const [employees, total] = await Promise.all([
         tx.employee.findMany({ where, orderBy, skip, take: pageSize, select: SELECT }),
         tx.employee.count({ where }),
@@ -116,9 +112,58 @@ export class EmployeesRepository {
     });
   }
 
-  async getOne(companyId: bigint, id: bigint) {
+  /** Matching employees ordered by today's yearly pay or PF. Those with no salary set always come last. */
+  private async idsBySalary(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    where: Prisma.EmployeeWhereInput,
+    field: "salary" | "pf",
+    order: Prisma.SortOrder,
+  ): Promise<bigint[]> {
+    const { timezone } = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { timezone: true } });
+    const today = new Date(new Date().toLocaleDateString("en-CA", { timeZone: timezone }));
+
+    const employees = await tx.employee.findMany({ where, select: { id: true }, orderBy: { id: "asc" } });
+    const salaries = await tx.employeeSalaryAssignment.findMany({
+      where: {
+        companyId,
+        employee: where,
+        effectiveFrom: { lte: today },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }],
+      },
+      orderBy: [{ effectiveFrom: "asc" }, { id: "asc" }],
+      select: {
+        employeeId: true,
+        annualCtcPaise: true,
+        monthlyBasicPaise: true,
+        pfApplicable: true,
+        structure: {
+          select: { components: { where: { component: { calculationType: "statutory_pf" } }, select: { id: true }, take: 1 } },
+        },
+      },
+    });
+
+    // In date order, so each employee ends up with their newest salary.
+    const values = new Map<bigint, number>();
+    for (const s of salaries) {
+      const yearlyPay = Number(s.monthlyBasicPaise !== null ? s.monthlyBasicPaise * 12n : s.annualCtcPaise);
+      const hasPf = s.pfApplicable || !!s.structure?.components.length;
+      values.set(s.employeeId, field === "pf" ? Number(hasPf) : yearlyPay);
+    }
+
+    const direction = order === "desc" ? -1 : 1;
+    return employees
+      .map((e) => ({ id: e.id, value: values.get(e.id) }))
+      .sort((a, b) => {
+        if (a.value === undefined || b.value === undefined) return Number(a.value === undefined) - Number(b.value === undefined);
+        return (a.value - b.value) * direction;
+      })
+      .map((e) => e.id);
+  }
+
+  async getOne(companyId: bigint, publicId: string) {
     return withTenant(this.db, companyId, async (tx) => {
-      return tx.employee.findFirst({ where: { id, companyId }, select: SELECT });
+      return tx.employee.findFirst({ where: { publicId, companyId }, select: SELECT });
     });
   }
 
@@ -133,10 +178,10 @@ export class EmployeesRepository {
       const user = await tx.user.create({
         data: {
           companyId: opts.companyId,
-          email: opts.workEmail,
+          email: opts.workEmail.toLowerCase(),
           passwordHash,
-          firstName: opts.firstName,
-          lastName: opts.lastName,
+          firstName: opts.profile.firstName,
+          lastName: opts.profile.lastName,
           role: "employee",
           status: "active",
           createdBy: opts.createdBy,
@@ -147,31 +192,11 @@ export class EmployeesRepository {
       // Create employee record linked to the user
       return tx.employee.create({
         data: {
+          ...opts.profile,
+          department: await this.checkedDepartment(tx, opts.companyId, opts.profile.department),
           companyId: opts.companyId,
           employeeCode,
           userId: user.id,
-          firstName: opts.firstName,
-          lastName: opts.lastName,
-          dateOfBirth: opts.dateOfBirth,
-          gender: opts.gender,
-          phone: opts.phone,
-          personalEmail: opts.personalEmail,
-          addressLine1: opts.addressLine1,
-          city: opts.city,
-          state: opts.state,
-          pincode: opts.pincode,
-          department: opts.department,
-          designation: opts.designation,
-          employmentType: opts.employmentType,
-          dateOfJoining: opts.dateOfJoining,
-          status: opts.status,
-          basicSalaryPaise: opts.basicSalaryPaise,
-          annualCtcPaise: opts.annualCtcPaise,
-          panNumber: opts.panNumber,
-          pfNumber: opts.pfNumber,
-          esiNumber: opts.esiNumber,
-          ifscCode: opts.ifscCode,
-          bankName: opts.bankName,
           createdBy: opts.createdBy,
         },
         select: SELECT,
@@ -179,10 +204,10 @@ export class EmployeesRepository {
     });
   }
 
-  async update(companyId: bigint, id: bigint, updatedBy: bigint, data: Partial<Omit<CreateEmployeeOptions, "companyId" | "createdBy">>) {
+  async update(companyId: bigint, publicId: string, updatedBy: bigint, data: UpdateEmployeeData) {
     return withTenant(this.db, companyId, async (tx) => {
       const employee = await tx.employee.findFirst({
-        where: { id, companyId },
+        where: { publicId, companyId },
         select: { id: true },
       });
 
@@ -190,9 +215,14 @@ export class EmployeesRepository {
 
       return tx.employee.update({
         where: { id: employee.id },
-        data: { ...data, updatedBy },
+        data: { ...data, department: await this.checkedDepartment(tx, companyId, data.department), updatedBy },
         select: SELECT,
       });
     });
+  }
+
+  /** A name from the company's list. Null (none) and undefined (unchanged) pass through. */
+  private async checkedDepartment(tx: Prisma.TransactionClient, companyId: bigint, name: string | null | undefined) {
+    return name ? requireDepartment(tx, companyId, name) : name;
   }
 }

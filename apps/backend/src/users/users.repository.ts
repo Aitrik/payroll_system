@@ -1,6 +1,7 @@
 import type { Prisma, UserRole, UserStatus } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
+import type { PageQuery } from "../common/http/request.js";
 
 export interface CreateUserOptions {
   companyId: bigint;
@@ -13,16 +14,23 @@ export interface CreateUserOptions {
   createdBy: bigint;
 }
 
-export interface ListUsersOptions {
+export interface ListUsersOptions extends PageQuery {
   companyId: bigint;
-  page: number;
-  pageSize: number;
-  sortField: string;
-  sortOrder: "asc" | "desc";
   name?: string;
   email?: string;
-  role?: string;
+  role?: UserRole;
 }
+
+const SELECT = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+  status: true,
+  createdAt: true,
+} satisfies Prisma.UserSelect;
+export type PortalUser = Prisma.UserGetPayload<{ select: typeof SELECT }>;
 
 const SORTABLE = new Set(["name", "email", "role", "status", "created_at"]);
 
@@ -30,20 +38,22 @@ export class UsersRepository {
   constructor(private readonly db: DbClient) {}
 
   async list(opts: ListUsersOptions) {
-    const { companyId, page, pageSize, name, email, role } = opts;
+    const { companyId, page, pageSize, sortOrder, name, email, role } = opts;
     const skip = (page - 1) * pageSize;
 
     const sortField = SORTABLE.has(opts.sortField) ? opts.sortField : "name";
-    const sortOrder: Prisma.SortOrder = opts.sortOrder === "desc" ? "desc" : "asc";
 
-    const orderBy: Prisma.UserOrderByWithRelationInput | Prisma.UserOrderByWithRelationInput[] =
+    const orderBy: Prisma.UserOrderByWithRelationInput[] =
       sortField === "name"
         ? [{ firstName: sortOrder }, { lastName: sortOrder }]
         : sortField === "created_at"
-          ? { createdAt: sortOrder }
-          : ({ [sortField]: sortOrder } as Prisma.UserOrderByWithRelationInput);
+          ? [{ createdAt: sortOrder }]
+          : [{ [sortField]: sortOrder }];
+    // Settles ties, so nobody is repeated or skipped between pages.
+    orderBy.push({ id: "asc" });
 
     const where: Prisma.UserWhereInput = {
+      companyId,
       ...(name
         ? {
             OR: [
@@ -53,7 +63,7 @@ export class UsersRepository {
           }
         : {}),
       ...(email ? { email: { contains: email, mode: "insensitive" } } : {}),
-      ...(role ? { role: { equals: role as any } } : {}),
+      ...(role ? { role } : {}),
     };
 
     return withTenant(this.db, companyId, async (tx) => {
@@ -63,15 +73,7 @@ export class UsersRepository {
           orderBy,
           skip,
           take: pageSize,
-          select: {
-            id: true,
-            email: true,
-            firstName: true,
-            lastName: true,
-            role: true,
-            status: true,
-            createdAt: true,
-          },
+          select: SELECT,
         }),
         tx.user.count({ where }),
       ]);
@@ -87,21 +89,13 @@ export class UsersRepository {
           companyId: opts.companyId,
           firstName: opts.firstName,
           lastName: opts.lastName,
-          email: opts.email,
+          email: opts.email.toLowerCase(),
           passwordHash: opts.passwordHash,
           role: opts.role,
           status: opts.status,
           createdBy: opts.createdBy,
         },
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
-          role: true,
-          status: true,
-          createdAt: true,
-        },
+        select: SELECT,
       });
     });
   }

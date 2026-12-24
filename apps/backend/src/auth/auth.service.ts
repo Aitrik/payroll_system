@@ -58,7 +58,7 @@ export class AuthService {
       ipAddress,
     });
 
-    return { user: this.toUserResponse(user) };
+    return { user: this.toUserResponse({ ...user, company }) };
   }
 
   async login(
@@ -70,14 +70,19 @@ export class AuthService {
       throw new UnauthorizedError("Invalid email or password");
     }
 
-    if (user.status === "locked" && user.lockedUntil && user.lockedUntil > new Date()) {
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
       throw new UnauthorizedError("Account is temporarily locked. Try again later.");
     }
 
     const validPassword = await verifyPassword(user.passwordHash, input.password);
     if (!validPassword) {
-      await this.handleFailedLogin(user.companyId, user.id, user.failedLoginCount);
+      await this.handleFailedLogin(user);
       throw new UnauthorizedError("Invalid email or password");
+    }
+
+    // Checked after the password, so strangers cannot learn an account's status.
+    if (user.status === "inactive") {
+      throw new UnauthorizedError("Your account is inactive. Contact your administrator.");
     }
 
     if (user.mfaEnabled) {
@@ -120,6 +125,10 @@ export class AuthService {
 
     if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
       throw new UnauthorizedError("Invalid refresh token");
+    }
+
+    if (stored.user.status === "inactive") {
+      throw new UnauthorizedError("Your account is inactive. Contact your administrator.");
     }
 
     if (stored.userId.toString() !== payload.sub) {
@@ -175,7 +184,7 @@ export class AuthService {
 
     const secret = decryptField(user.mfaSecretEnc, this.fieldKey);
     if (!authenticator.check(totpCode, secret)) {
-      throw new UnauthorizedError("Invalid MFA code");
+      throw new ValidationError("That code is not right. Check your authenticator app and try again.");
     }
 
     await this.repo.updateUser(companyId, userId, { mfaEnabled: true });
@@ -183,7 +192,7 @@ export class AuthService {
 
   async me(companyId: bigint, userId: bigint): Promise<AuthSuccessResponse> {
     const user = await this.repo.findUserById(companyId, userId);
-    if (!user) {
+    if (!user || user.status === "inactive") {
       throw new UnauthorizedError("User not found");
     }
     return { user: this.toUserResponse(user) };
@@ -214,18 +223,19 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
-  private async handleFailedLogin(companyId: bigint, userId: bigint, currentCount: number) {
-    const nextCount = currentCount + 1;
+  private async handleFailedLogin(user: { companyId: bigint; id: bigint; failedLoginCount: number; status: string }) {
+    const nextCount = user.failedLoginCount + 1;
     const updates: { failedLoginCount: number; lockedUntil?: Date; status?: "locked" } = {
       failedLoginCount: nextCount,
     };
 
     if (nextCount >= this.env.AUTH_LOCKOUT_THRESHOLD) {
       updates.lockedUntil = new Date(Date.now() + this.env.AUTH_LOCKOUT_DURATION_MS);
-      updates.status = "locked";
+      // Keep "inactive": a lock expires, a deactivation must not.
+      if (user.status !== "inactive") updates.status = "locked";
     }
 
-    await this.repo.updateUser(companyId, userId, updates);
+    await this.repo.updateUser(user.companyId, user.id, updates);
   }
 
   private toUserResponse(user: {
@@ -235,6 +245,7 @@ export class AuthService {
     lastName: string;
     role: string;
     companyId: bigint;
+    company: { name: string };
     mfaEnabled: boolean;
   }) {
     return {
@@ -244,6 +255,7 @@ export class AuthService {
       lastName: user.lastName,
       role: user.role,
       companyId: user.companyId.toString(),
+      companyName: user.company.name,
       mfaEnabled: user.mfaEnabled,
     };
   }

@@ -1,4 +1,4 @@
-# Kompkon Payroll System
+# Payroll System
 
 A multi-tenant SaaS payroll portal for Indian companies. Built as a modular monolith with company-level tenant isolation using PostgreSQL Row-Level Security (RLS).
 
@@ -8,14 +8,13 @@ A multi-tenant SaaS payroll portal for Indian companies. Built as a modular mono
 
 | Layer | Technology |
 |---|---|
-| Frontend | Vite + React 19 + TypeScript + Refine + Tailwind CSS v4 + shadcn/ui |
+| Frontend | Vite + React 19 + TypeScript + TanStack Query + Tailwind CSS v4 + shadcn/ui |
 | Backend | Node.js + Express 5 + TypeScript (ESM) |
-| Database | PostgreSQL 16 (via Prisma ORM) |
-| Cache / Queue | Redis 7 (BullMQ — Phase 2+) |
+| Database | PostgreSQL (via Prisma ORM), hosted or in Docker |
 | Auth | Cookie-based JWT (httpOnly) + Argon2id + TOTP MFA + Google OAuth |
 | Encryption | AES-256-GCM (node:crypto) for PII fields (Aadhaar, bank account, MFA secret) |
 | Money | All currency stored as BIGINT paise — never floats |
-| Infra (dev) | Docker Compose (Postgres + Redis) |
+| Infra (dev) | Docker Compose (Postgres) |
 | Monorepo | npm workspaces (`apps/*`, `packages/*`) |
 
 ---
@@ -23,21 +22,19 @@ A multi-tenant SaaS payroll portal for Indian companies. Built as a modular mono
 ## Architecture Overview
 
 ```
-Browser (React + Refine)
+Browser (React)
         │  HTTP + httpOnly cookies
         ▼
 Express API  (:4000)
-   ├── Auth Middleware  (JWT verify → sets companyId + userId in AsyncLocalStorage)
-   ├── Tenant Middleware  (SET app.current_company_id → RLS kicks in)
-   ├── Route Modules  (auth, users, employees, …)
-   └── Prisma Client
+   ├── Auth middleware  (checks the JWT cookie → companyId + userId for this request)
+   ├── Role check       (which roles may use the route)
+   ├── Route modules    (auth, users, departments, employees, salary-structure, payroll)
+   └── withTenant()     (sets app.current_company_id → RLS applies)
               │
               ▼
-       PostgreSQL (:5432)
+       PostgreSQL
         ├── Row-Level Security  (every table isolated by company_id)
-        └── RLS bypass  (login/register only — via app.bypass_rls session var)
-
-Redis (:6379)  ← BullMQ background jobs (Phase 2+)
+        └── RLS bypass  (sign-in and registration only)
 ```
 
 ### Multi-Tenancy Model
@@ -62,8 +59,8 @@ GET  /auth/google/callback  →  exchanges code → finds user by email → sets
 | Role | Access |
 |---|---|
 | `company_admin` | Full access — all modules, settings, user management |
-| `hr` | Employees, Attendance, Payroll, Reports |
-| `employee` | Dashboard, own Attendance (future: own payslips) |
+| `hr` | Departments, employees, salary structures, payroll |
+| `employee` | Can sign in; own payslips are planned |
 
 ---
 
@@ -72,97 +69,22 @@ GET  /auth/google/callback  →  exchanges code → finds user by email → sets
 ```
 payroll_system/
 ├── apps/
-│   ├── backend/                        # Express API
-│   │   ├── prisma/
-│   │   │   ├── schema.prisma           # All models + enums
-│   │   │   ├── seed.ts                 # DB seed script
-│   │   │   └── migrations/             # SQL migration history
-│   │   └── src/
-│   │       ├── index.ts                # Entry point — loads env, starts server
-│   │       ├── app.ts                  # Express app factory — wires middleware + routes
-│   │       ├── config/
-│   │       │   └── env.ts              # Zod-validated environment config
-│   │       ├── auth/
-│   │       │   ├── auth.controller.ts  # Request handlers
-│   │       │   ├── auth.service.ts     # Business logic (register, login, MFA, tokens)
-│   │       │   ├── auth.repository.ts  # DB queries for auth
-│   │       │   ├── auth.routes.ts      # Public + protected auth routes
-│   │       │   └── google.oauth.ts     # Google OAuth2 redirect + callback
-│   │       ├── users/
-│   │       │   ├── users.controller.ts
-│   │       │   ├── users.repository.ts # list + create portal users
-│   │       │   └── users.routes.ts
-│   │       ├── employees/
-│   │       │   ├── employees.controller.ts
-│   │       │   ├── employees.repository.ts  # Employee master CRUD
-│   │       │   └── employees.routes.ts
-│   │       └── common/
-│   │           ├── auth/
-│   │           │   ├── cookies.ts      # setAuthCookies / clearAuthCookies
-│   │           │   └── jwt.ts          # sign + verify access/refresh tokens
-│   │           ├── audit/
-│   │           │   └── audit.service.ts # Write to audit_log table
-│   │           ├── context/
-│   │           │   └── request-context.ts  # AsyncLocalStorage for per-request context
-│   │           ├── crypto/
-│   │           │   ├── field-crypto.ts  # AES-256-GCM encrypt/decrypt for PII
-│   │           │   └── password.ts      # Argon2id hash + verify
-│   │           ├── database/
-│   │           │   └── prisma.ts        # PrismaClient factory + withTenant + withBypassRls
-│   │           ├── errors/
-│   │           │   └── app-error.ts     # Typed error classes (Unauthorized, NotFound, etc.)
-│   │           ├── middleware/
-│   │           │   ├── auth.middleware.ts       # JWT cookie → sets ctx.userId/companyId
-│   │           │   ├── tenant.middleware.ts     # Sets Postgres RLS session variable
-│   │           │   ├── rbac.middleware.ts       # Role-based access guard
-│   │           │   ├── error.middleware.ts      # Global error handler → JSON responses
-│   │           │   └── request-context.middleware.ts  # Initialises AsyncLocalStorage
-│   │           └── routes/
-│   │               └── health.routes.ts  # GET /health
-│   │
-│   └── frontend/                        # Vite + React + Refine
-│       ├── public/
-│       │   └── images/
-│       │       ├── logo.png
-│       │       └── favicon.png
+│   ├── backend/             # Express API; see apps/backend/README.md
+│   │   ├── prisma/          # Schema and migrations
+│   │   ├── src/
+│   │   │   ├── auth/  users/  departments/  employees/  salary-structure/  payroll/
+│   │   │   ├── common/      # Shared helpers: database, errors, sign-in, request reading
+│   │   │   └── config/      # Settings, checked at start-up
+│   │   └── test/
+│   └── frontend/            # Vite + React; see apps/frontend/README.md
 │       └── src/
-│           ├── App.tsx                  # Refine app — routes, resources, auth guard
-│           ├── providers/
-│           │   ├── auth.ts              # Refine authProvider (login, logout, check, register)
-│           │   ├── data.ts              # Refine dataProvider (fetch + credentials:include)
-│           │   └── constants.ts         # API_URL
-│           ├── pages/
-│           │   ├── dashboard/
-│           │   ├── users/
-│           │   ├── employee/
-│           │   ├── attendance/
-│           │   ├── payroll/
-│           │   ├── payroll-calendar/
-│           │   ├── report-analytics/
-│           │   └── settings-configuration/
-│           ├── components/
-│           │   ├── ui/                  # shadcn/ui primitives (Button, Card, Input, …)
-│           │   └── refine-ui/
-│           │       ├── form/            # sign-in, sign-up, add-user, add-employee forms
-│           │       ├── layout/          # Header, Sidebar, Layout, UserAvatar
-│           │       ├── data-table/      # DataTable, filters, pagination, sorters
-│           │       ├── notification/    # Toast provider
-│           │       ├── theme/           # Dark/light toggle
-│           │       ├── buttons/         # Refine action buttons
-│           │       └── views/           # List, Create, Edit, Show wrappers
-│           ├── types/
-│           │   └── user.ts
-│           └── hooks/
-│               └── use-mobile.ts
-│
-└── packages/
-    └── shared/                          # Shared TypeScript library
-        └── src/
-            ├── index.ts                 # Re-exports everything
-            ├── money/
-            │   └── index.ts            # rupeesToPaise, paiseToRupees, formatINR, addPaise
-            └── schemas/
-                └── auth.ts             # Zod schemas: registerRequestSchema, loginRequestSchema
+│           ├── app/         # Start-up, router, page guards, layout
+│           ├── config/      # Routes, menu, permissions
+│           ├── features/    # auth, departments, employees, payroll, salary-structure, users, …
+│           └── shared/      # Reusable components, API client, helpers
+├── packages/shared/         # Sign-in rules (Zod) and types used by the backend
+├── docker/                  # Local Postgres, if you don't use a hosted one
+└── PROJECT_LOG.md           # What is done, what is left, and decisions
 ```
 
 ---
@@ -170,7 +92,7 @@ payroll_system/
 ## Prerequisites
 
 - Node.js 20+
-- Docker Desktop (for Postgres + Redis)
+- A PostgreSQL database: hosted (such as Supabase) or local with Docker Desktop
 - npm 10+
 
 ---
@@ -185,7 +107,7 @@ cd payroll_system
 npm install
 ```
 
-### 2. Start Docker services (Postgres + Redis)
+### 2. Start the local database (skip this with a hosted one)
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d
@@ -195,25 +117,20 @@ Verify containers are running:
 
 ```bash
 docker ps
-# Should show: payroll-postgres (:5432) and payroll-redis (:6379)
+# Should show: payroll-postgres (:5432) and payroll-redis (:6379; not used yet, kept for background jobs)
 ```
 
 ### 3. Configure environment
 
 ```bash
-# Copy root env (used by Prisma CLI)
-copy .env.example .env
-
-# Copy backend env
-copy .env apps\backend\.env
+copy .env.example apps\backend\.env
 ```
 
 Then open `apps/backend/.env` and fill in:
 
 ```env
-# Required — already set for local Docker
+# Local Docker, or your hosted database's connection string
 DATABASE_URL="postgresql://payroll:payroll_dev@localhost:5432/payroll?schema=public"
-REDIS_URL="redis://localhost:6379"
 
 # Generate strong secrets (run once):
 # node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
@@ -236,7 +153,7 @@ CORS_ORIGIN="http://localhost:5173"
 ### 4. Run database migrations
 
 ```bash
-npx prisma migrate deploy --schema apps/backend/prisma/schema.prisma
+npm run db:migrate:deploy
 ```
 
 ### 5. Build the shared package
@@ -244,10 +161,7 @@ npx prisma migrate deploy --schema apps/backend/prisma/schema.prisma
 The backend imports from `@payroll/shared` — this must be built before starting the backend.
 
 ```bash
-cd packages/shared
-npm install
-npm run build
-cd ../..
+npm run build -w @payroll/shared
 ```
 
 ---
@@ -270,8 +184,8 @@ API runs at **http://localhost:4000**
 ### Terminal 2 — Frontend
 
 ```bash
-cd frontend
-npm run dev
+# From repo root
+npm run dev:web
 ```
 
 Frontend runs at **http://localhost:5173**
@@ -283,24 +197,28 @@ Frontend runs at **http://localhost:5173**
 ### Database
 
 ```bash
-# Run migrations (apply new schema changes)
-npx prisma migrate dev --schema apps/backend/prisma/schema.prisma
+# Apply new migrations
+npm run db:migrate:deploy
 
-# Open Prisma Studio (stop backend first on Windows)
+# Regenerate Prisma Client after schema changes (stop the backend first on Windows)
+npm run db:generate
+
+# Open Prisma Studio (stop the backend first on Windows)
 npm run db:studio -w @payroll/backend
+```
 
-# Regenerate Prisma Client after schema changes
-npx prisma generate --schema apps/backend/prisma/schema.prisma
+### Checks
 
-# Seed the database
-npm run db:seed -w @payroll/backend
+```bash
+npm test -w @payroll/backend
+npm test -w @payroll/frontend
 ```
 
 ### Shared Package
 
 ```bash
 # Rebuild after any changes to packages/shared/src/
-cd packages/shared && npm run build
+npm run build -w @payroll/shared
 ```
 
 ### Docker
@@ -314,7 +232,6 @@ docker compose -f docker/docker-compose.yml down
 
 # View logs
 docker logs payroll-postgres
-docker logs payroll-redis
 ```
 
 ---
@@ -340,18 +257,44 @@ docker logs payroll-redis
 | GET | `/users` | Protected | List portal users (paginated) |
 | POST | `/users` | Protected | Create portal user |
 
+### Departments (`/departments`)
+| Method | Path | Description |
+|---|---|---|
+| GET | `/departments` | List with employee counts |
+| POST | `/departments` | Add |
+| PATCH | `/departments/:id` | Rename, also on its employees |
+| DELETE | `/departments/:id` | Delete, if it has no employees |
+
 ### Employees (`/employees`)
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/employees` | Protected | List employee master records |
-| POST | `/employees` | Protected | Create employee + portal user account |
-| GET | `/employees/:id` | Protected | Get single employee |
-| PATCH | `/employees/:id` | Protected | Update employee |
+| Method | Path | Description |
+|---|---|---|
+| GET | `/employees` | List (search, filter, sort, pages) |
+| POST | `/employees` | Create an employee and their portal account |
+| GET | `/employees/:id` | Get one |
+| PATCH | `/employees/:id` | Update |
+
+### Salary (`/salary-structure`)
+| Method | Path | Description |
+|---|---|---|
+| GET, POST | `/components` | List or add salary components |
+| PUT | `/components/:id` | Change a component |
+| GET, POST | `/structures` | List or add structures |
+| GET, PUT | `/structures/:id` | Get or change a structure |
+| GET, POST | `/assignments` | List salaries, or set an employee's salary |
+
+### Payroll (`/payroll`)
+| Method | Path | Description |
+|---|---|---|
+| GET, POST | `/runs` | List runs, or generate one |
+| GET, DELETE | `/runs/:id` | Get or delete a run |
+
+Departments, employees, salary and payroll need the `company_admin` or `hr` role; users need `company_admin`.
 
 ### Health
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | Liveness check |
+| GET | `/health/db` | Database check |
 
 ---
 
@@ -373,18 +316,11 @@ docker logs payroll-redis
 - **RLS over application-level filtering** — PostgreSQL enforces tenant isolation at the DB level, so even a bug in the application layer cannot leak cross-tenant data.
 - **AsyncLocalStorage for request context** — `companyId` and `userId` are set once by middleware and readable anywhere in the call stack without passing them as parameters.
 - **Shared package** — Zod schemas defined in `@payroll/shared` are used by both the backend (validation) and can be imported by the frontend (type safety). Always rebuild after changes.
+- **UUIDs in addresses** — employees and payroll runs are known outside the database by a random ID, so addresses can't be guessed. Employee codes stay short (EMP001).
 - **httpOnly cookies** — tokens are never accessible to JavaScript, preventing XSS token theft.
 
 ---
 
-## Delivery Roadmap
+## What is done and what is next
 
-| Phase | Scope | Status |
-|---|---|---|
-| 0 | Foundations — auth, tenant isolation, employee master, portal users | In Progress |
-| 1 | Company profile, employee CRUD, department/designation management | Planned |
-| 2 | Salary structure, payroll run, payslip generation | Planned |
-| 3 | Attendance & leave management | Planned |
-| 4 | TDS / income tax computation | Planned |
-| 5 | PF / ESI / PT compliance | Planned |
-| 6 | Reports, analytics, audit trail UI | Planned |
+See [PROJECT_LOG.md](PROJECT_LOG.md).

@@ -7,7 +7,7 @@ import {
 import type { AuthService } from "./auth.service.js";
 import type { Env } from "../config/env.js";
 import { setAuthCookies, clearAuthCookies } from "../common/auth/cookies.js";
-import { getRequestContext } from "../common/context/request-context.js";
+import { currentUser, getRequestContext } from "../common/context/request-context.js";
 
 export class AuthController {
   constructor(
@@ -44,33 +44,21 @@ export class AuthController {
   };
 
   me = async (_req: Request, res: Response): Promise<void> => {
-    const ctx = getRequestContext();
-    if (!ctx?.companyId || !ctx.userId) {
-      res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Not authenticated" } });
-      return;
-    }
-    const result = await this.authService.me(ctx.companyId, ctx.userId);
+    const { companyId, userId } = currentUser();
+    const result = await this.authService.me(companyId, userId);
     res.json(result);
   };
 
   mfaEnroll = async (_req: Request, res: Response): Promise<void> => {
-    const ctx = getRequestContext();
-    if (!ctx?.companyId || !ctx.userId) {
-      res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Not authenticated" } });
-      return;
-    }
-    const result = await this.authService.enrollMfa(ctx.companyId, ctx.userId);
+    const { companyId, userId } = currentUser();
+    const result = await this.authService.enrollMfa(companyId, userId);
     res.json(result);
   };
 
   mfaVerify = async (req: Request, res: Response): Promise<void> => {
-    const ctx = getRequestContext();
-    if (!ctx?.companyId || !ctx.userId) {
-      res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Not authenticated" } });
-      return;
-    }
+    const { companyId, userId } = currentUser();
     const body = mfaEnrollVerifySchema.parse(req.body);
-    await this.authService.verifyMfaEnrollment(ctx.companyId, ctx.userId, body.totpCode);
+    await this.authService.verifyMfaEnrollment(companyId, userId, body.totpCode);
     res.json({ ok: true });
   };
 }

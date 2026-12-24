@@ -1,118 +1,31 @@
-# Payroll Backend API
+# Payroll backend
 
-Express + TypeScript + Prisma + PostgreSQL modular monolith.
+Express 5 + TypeScript + Prisma + PostgreSQL. Setup, commands and the list of endpoints are in the [main README](../../README.md).
 
-## Prerequisites
+## Where things go
 
-- Node.js 20+
-- Docker Desktop (for Postgres + Redis)
+Each feature has its own folder in `src/` with three files:
 
-## No external API keys required
+| File | Job |
+|---|---|
+| `*.routes.ts` | Addresses, and which roles may use them (`createProtectedRouter`) |
+| `*.controller.ts` | Checks the request with Zod and shapes the reply |
+| `*.repository.ts` | Database queries |
 
-Phase 0 uses **only local services and self-generated secrets**. You do not need Stripe, AWS, SendGrid, or any third-party API keys yet.
+`payroll/payroll-calculation.ts` holds the pay and PF maths on its own, without a database, so it is easy to test.
 
-## Setup
+Shared helpers are in `src/common/`:
 
-### 1. Copy environment file
+| Helper | Use |
+|---|---|
+| `currentUser()`, `currentCompanyId()` | Who is signed in. Never read a company from the request |
+| `withTenant()` | Every query. The database then only shows that company's rows |
+| `pageQuery()`, `idParam()`, `publicIdParam()` | Reading the address |
+| `toRupees()`, `toPaise()`, `toIsoDate()` | Money is stored as whole paise |
+| `NotFoundError`, `ConflictError`, … | Throw these; the error middleware writes the reply |
 
-```powershell
-copy .env.example .env
-copy .env apps\backend\.env
-```
+## Rules
 
-Generate production-grade secrets (recommended even for dev):
-
-```powershell
-node -e "const c=require('crypto'); console.log('JWT_ACCESS_SECRET='+c.randomBytes(64).toString('hex')); console.log('JWT_REFRESH_SECRET='+c.randomBytes(64).toString('hex')); console.log('FIELD_ENCRYPTION_KEY='+c.randomBytes(32).toString('base64'));"
-```
-
-Paste the output into both `.env` files.
-
-| Variable | Required | Notes |
-|----------|----------|-------|
-| `DATABASE_URL` | Yes | Default matches `docker/docker-compose.yml` |
-| `JWT_ACCESS_SECRET` | Yes | Min 32 chars |
-| `JWT_REFRESH_SECRET` | Yes | Min 32 chars |
-| `FIELD_ENCRYPTION_KEY` | Yes | Base64, must decode to **32 bytes** |
-| `REDIS_URL` | No (Phase 0) | Needed for BullMQ payroll jobs in Phase 2 |
-| `CORS_ORIGIN` | Yes | Frontend URL, default `http://localhost:3000` |
-| `PORT` | No | Default `4000` |
-
-### 2. Install dependencies
-
-From repo root:
-
-```powershell
-npm install
-npm run build -w @payroll/shared
-```
-
-### 3. Start database
-
-```powershell
-npm run db:up
-```
-
-### 4. Run migrations
-
-```powershell
-npm run db:generate
-npm run db:migrate:deploy -w @payroll/backend
-```
-
-Or for dev with interactive migrate:
-
-```powershell
-cd apps/backend
-npx prisma migrate deploy
-```
-
-### 5. Start API
-
-```powershell
-npm run dev:api
-```
-
-API runs at `http://localhost:4000`.
-
-## Endpoints (Phase 0)
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| GET | `/health` | No | Liveness check |
-| GET | `/health/db` | No | Database connectivity |
-| POST | `/auth/register` | No | Company + admin signup |
-| POST | `/auth/login` | No | Login, sets httpOnly cookies |
-| POST | `/auth/refresh` | Cookie | Rotate access token |
-| POST | `/auth/logout` | Cookie | Revoke session |
-| GET | `/auth/me` | Yes | Current user |
-| POST | `/auth/mfa/enroll` | Yes | Start TOTP enrollment |
-| POST | `/auth/mfa/verify` | Yes | Confirm TOTP enrollment |
-
-## Quick test (PowerShell)
-
-```powershell
-# Register
-Invoke-RestMethod -Uri http://localhost:4000/auth/register -Method POST -ContentType "application/json" -Body '{"companyName":"Acme Corp","adminEmail":"admin@acme.com","adminPassword":"password123","adminFirstName":"Admin","adminLastName":"User"}'
-
-# Login (use -SessionVariable to keep cookies)
-Invoke-RestMethod -Uri http://localhost:4000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"admin@acme.com","password":"password123"}' -SessionVariable session
-
-# Me
-Invoke-RestMethod -Uri http://localhost:4000/auth/me -WebSession $session
-```
-
-## Project structure
-
-```
-apps/backend/src/
-  app.ts                 # Express app wiring
-  auth/                  # Register, login, MFA, sessions
-  common/
-    middleware/          # auth, tenant, rbac, error
-    database/            # Prisma + RLS helpers
-    crypto/              # Argon2id + AES-256-GCM
-    audit/               # Append-only audit log
-    auth/                # JWT + cookies
-  config/env.ts          # Zod-validated env
-```
+- A new table needs a `company_id`, a Row-Level Security policy and grants for `payroll_app`. Copy `prisma/migrations/20261224020000_departments`.
+- Employees and payroll runs are known outside the database by `publicId` (a UUID). Don't send their numeric `id`.
+- Run `npm test -w @payroll/backend` before finishing. The tests use a separate `payroll_test` schema, which they wipe.

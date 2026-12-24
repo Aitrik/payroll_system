@@ -83,6 +83,7 @@ model Company {
   salaryStructureComponents SalaryStructureComponent[]
   employeeSalaryAssignments EmployeeSalaryAssignment[]
   payrollLineSalaryComponents PayrollLineSalaryComponent[]
+  departments              Department[]
 
   @@map("companies")
 }
@@ -150,6 +151,8 @@ model AuditLog {
 
 model Employee {
   id               BigInt         @id @default(autoincrement())
+  /// The ID the API and page addresses use.
+  publicId         String         @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
   companyId        BigInt         @map("company_id")
   employeeCode     String         @map("employee_code")
   userId           BigInt?        @map("user_id")
@@ -193,15 +196,35 @@ model Employee {
 
   company                   Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   salaryAssignments         EmployeeSalaryAssignment[]
+  /// `department` must be a name from this list.
+  departmentEntry           Department?                @relation(fields: [companyId, department], references: [companyId, name], onDelete: Restrict, onUpdate: Cascade)
 
   @@unique([companyId, employeeCode])
+  @@index([companyId, department])
   @@index([companyId])
   @@index([companyId, status])
   @@map("employees")
 }
 
+model Department {
+  id        BigInt   @id @default(autoincrement())
+  companyId BigInt   @map("company_id")
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  // The database also has a unique index that ignores capitals.
+  @@unique([companyId, name])
+  @@map("departments")
+}
+
 model PayrollRun {
   id                   BigInt           @id @default(autoincrement())
+  /// The ID the API and page addresses use.
+  publicId             String           @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
   companyId            BigInt           @map("company_id")
   financialYear        String           @map("financial_year")
   period               String
@@ -308,16 +331,19 @@ model EmployeeSalaryAssignment {
   id                BigInt    @id @default(autoincrement())
   companyId         BigInt    @map("company_id")
   employeeId        BigInt    @map("employee_id")
-  salaryStructureId BigInt    @map("salary_structure_id")
+  // Either a structure with a CTC, or (Basic only) a monthly Basic with PF on or off.
+  salaryStructureId BigInt?   @map("salary_structure_id")
   annualCtcPaise    BigInt    @map("annual_ctc_paise")
+  monthlyBasicPaise BigInt?   @map("monthly_basic_paise")
+  pfApplicable      Boolean   @default(false) @map("pf_applicable")
   effectiveFrom     DateTime  @map("effective_from") @db.Date
   effectiveTo       DateTime? @map("effective_to") @db.Date
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
-  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  employee  Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  structure SalaryStructure @relation(fields: [salaryStructureId], references: [id])
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  structure SalaryStructure? @relation(fields: [salaryStructureId], references: [id])
 
   @@index([companyId, employeeId])
   @@map("employee_salary_assignments")
@@ -327,15 +353,15 @@ model PayrollLineSalaryComponent {
   id             BigInt              @id @default(autoincrement())
   companyId      BigInt              @map("company_id")
   payrollLineId  BigInt              @map("payroll_line_id")
-  componentId    BigInt              @map("component_id")
+  componentId    BigInt?             @map("component_id")
   componentName  String              @map("component_name")
   componentCode  String              @map("component_code")
   componentType  SalaryComponentType @map("component_type")
   amountPaise    BigInt              @default(0) @map("amount_paise")
 
-  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  payrollLine PayrollRunLine  @relation(fields: [payrollLineId], references: [id], onDelete: Cascade)
-  component   SalaryComponent @relation(fields: [componentId], references: [id])
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payrollLine PayrollRunLine   @relation(fields: [payrollLineId], references: [id], onDelete: Cascade)
+  component   SalaryComponent? @relation(fields: [componentId], references: [id])
 
   @@index([payrollLineId])
   @@index([companyId])

@@ -6,13 +6,16 @@
     "packages/*"
   ],
   "scripts": {
+    "dev:web": "npm run dev -w @payroll/frontend",
+    "build:web": "npm run build -w @payroll/frontend",
+    "test:web": "npm test -w @payroll/frontend",
     "dev:api": "npm run dev -w @payroll/backend",
+    "test:api": "npm test -w @payroll/backend",
     "build:api": "npm run build -w @payroll/backend",
     "db:up": "docker compose -f docker/docker-compose.yml up -d",
     "db:down": "docker compose -f docker/docker-compose.yml down",
     "db:migrate": "npm run db:migrate -w @payroll/backend",
     "db:migrate:deploy": "npm run db:migrate:deploy -w @payroll/backend",
-    "db:generate": "npm run db:generate -w @payroll/backend",
-    "db:seed": "npm run db:seed -w @payroll/backend"
+    "db:generate": "npm run db:generate -w @payroll/backend"
   }
 }

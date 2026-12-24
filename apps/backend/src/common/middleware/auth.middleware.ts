@@ -26,23 +26,3 @@ export function createAuthMiddleware(env: Env) {
     }
   };
 }
-
-export function createOptionalAuthMiddleware(env: Env) {
-  return (req: Request, _res: Response, next: NextFunction): void => {
-    const token = req.cookies?.[env.COOKIE_ACCESS_NAME];
-    if (token) {
-      try {
-        const payload = verifyAccessToken(env, token);
-        const ctx = requestContext.getStore();
-        if (ctx) {
-          ctx.userId = BigInt(payload.sub);
-          ctx.companyId = BigInt(payload.companyId);
-          ctx.roles = payload.roles;
-        }
-      } catch {
-        // optional — ignore invalid token
-      }
-    }
-    next();
-  };
-}

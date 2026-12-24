@@ -1,18 +1,13 @@
-import { Router } from "express";
+import type { Router } from "express";
 import type { DbClient } from "../common/database/prisma.js";
+import { createProtectedRouter } from "../common/http/protected-router.js";
 import type { Env } from "../config/env.js";
-import { createAuthMiddleware } from "../common/middleware/auth.middleware.js";
-import { createTenantMiddleware } from "../common/middleware/tenant.middleware.js";
-import { SalaryStructureRepository } from "./salary-structure.repository.js";
 import { SalaryStructureController } from "./salary-structure.controller.js";
+import { SalaryStructureRepository } from "./salary-structure.repository.js";
 
 export function createSalaryStructureRouter(db: DbClient, env: Env): Router {
-  const router = Router();
-  const authMiddleware = createAuthMiddleware(env);
-  const tenantMiddleware = createTenantMiddleware(db);
+  const router = createProtectedRouter(env, "company_admin", "hr");
   const controller = new SalaryStructureController(new SalaryStructureRepository(db));
-
-  router.use(authMiddleware, tenantMiddleware);
 
   router.get("/components", controller.listComponents);
   router.post("/components", controller.createComponent);

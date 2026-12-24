@@ -1,9 +1,12 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import type { EmployeeStatus, EmploymentType, Gender } from "@prisma/client";
-import type { EmployeesRepository } from "./employees.repository.js";
-import { getRequestContext } from "../common/context/request-context.js";
-import { UnauthorizedError } from "../common/errors/app-error.js";
+import { currentCompanyId, currentUser } from "../common/context/request-context.js";
+import { NotFoundError } from "../common/errors/app-error.js";
+import { toIsoDate, toPaise, toRupees } from "../common/format.js";
+import { publicIdParam, pageQuery, textQuery } from "../common/http/request.js";
+import type { EmployeeRecord, EmployeesRepository } from "./employees.repository.js";
+
+const statusSchema = z.enum(["active", "probation", "on_leave", "terminated"]);
 
 const createEmployeeSchema = z.object({
   workEmail: z.string().email(),
@@ -22,7 +25,7 @@ const createEmployeeSchema = z.object({
   designation: z.string().optional(),
   employmentType: z.enum(["full_time", "part_time", "contract", "intern"]).default("full_time"),
   dateOfJoining: z.string(),
-  status: z.enum(["active", "probation", "on_leave", "terminated"]).default("active"),
+  status: statusSchema.default("active"),
   basicSalaryRupees: z.number().int().nonnegative().default(0),
   annualCtcRupees: z.number().int().nonnegative().default(0),
   panNumber: z.string().optional(),
@@ -32,34 +35,50 @@ const createEmployeeSchema = z.object({
   bankName: z.string().optional(),
 });
 
-function serializeEmployee(e: any) {
+function serializeEmployee(e: EmployeeRecord) {
   return {
-    id: e.id.toString(),
+    id: e.publicId,
     employeeCode: e.employeeCode,
     name: `${e.firstName} ${e.lastName}`,
     firstName: e.firstName,
     lastName: e.lastName,
-    department: e.department ?? null,
-    designation: e.designation ?? null,
+    department: e.department,
+    designation: e.designation,
     employmentType: e.employmentType,
-    dateOfJoining: e.dateOfJoining?.toISOString().split("T")[0] ?? null,
+    dateOfJoining: toIsoDate(e.dateOfJoining),
     status: e.status,
-    phone: e.phone ?? null,
-    personalEmail: e.personalEmail ?? null,
-    gender: e.gender ?? null,
-    dateOfBirth: e.dateOfBirth?.toISOString().split("T")[0] ?? null,
-    addressLine1: e.addressLine1 ?? null,
-    city: e.city ?? null,
-    state: e.state ?? null,
-    pincode: e.pincode ?? null,
-    basicSalaryRupees: Number(e.basicSalaryPaise) / 100,
-    annualCtcRupees: Number(e.annualCtcPaise) / 100,
-    panNumber: e.panNumber ?? null,
-    pfNumber: e.pfNumber ?? null,
-    esiNumber: e.esiNumber ?? null,
-    ifscCode: e.ifscCode ?? null,
-    bankName: e.bankName ?? null,
-    created_at: e.createdAt?.toISOString() ?? null,
+    phone: e.phone,
+    personalEmail: e.personalEmail,
+    gender: e.gender,
+    dateOfBirth: e.dateOfBirth && toIsoDate(e.dateOfBirth),
+    addressLine1: e.addressLine1,
+    city: e.city,
+    state: e.state,
+    pincode: e.pincode,
+    basicSalaryRupees: toRupees(e.basicSalaryPaise),
+    annualCtcRupees: toRupees(e.annualCtcPaise),
+    panNumber: e.panNumber,
+    pfNumber: e.pfNumber,
+    esiNumber: e.esiNumber,
+    ifscCode: e.ifscCode,
+    bankName: e.bankName,
+    created_at: e.createdAt.toISOString(),
+  };
+}
+
+type EmployeeInput = z.output<ReturnType<typeof createEmployeeSchema.partial>>;
+
+/** Turns a request into columns. Fields left out stay out; an emptied optional field becomes null. */
+function toColumns({ dateOfBirth, dateOfJoining, basicSalaryRupees, annualCtcRupees, workEmail: _, password: __, ...rest }: EmployeeInput) {
+  const columns = Object.fromEntries(
+    Object.entries(rest).filter(([, value]) => value !== undefined).map(([key, value]) => [key, value || null]),
+  ) as { [K in keyof typeof rest]: Exclude<(typeof rest)[K], ""> };
+  return {
+    ...columns,
+    ...(dateOfBirth && { dateOfBirth: new Date(dateOfBirth) }),
+    ...(dateOfJoining && { dateOfJoining: new Date(dateOfJoining) }),
+    ...(basicSalaryRupees !== undefined && { basicSalaryPaise: toPaise(basicSalaryRupees) }),
+    ...(annualCtcRupees !== undefined && { annualCtcPaise: toPaise(annualCtcRupees) }),
   };
 }
 
@@ -67,112 +86,52 @@ export class EmployeesController {
   constructor(private readonly repo: EmployeesRepository) {}
 
   list = async (req: Request, res: Response): Promise<void> => {
-    const ctx = getRequestContext();
-    if (!ctx?.companyId) throw new UnauthorizedError("Not authenticated");
-
-    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
-    const pageSize = Math.min(100, Math.max(1, parseInt(String(req.query.pageSize ?? "20"), 10) || 20));
-    const sortField = String(req.query.sortField ?? "employeeCode");
-    const sortOrder = req.query.sortOrder === "desc" ? ("desc" as const) : ("asc" as const);
-    const search = req.query.search ? String(req.query.search) : undefined;
-    const department = req.query.department ? String(req.query.department) : undefined;
-    const status = req.query.status ? String(req.query.status) : undefined;
-
+    const companyId = currentCompanyId();
     const { employees, total } = await this.repo.list({
-      companyId: ctx.companyId,
-      page,
-      pageSize,
-      sortField,
-      sortOrder,
-      search,
-      department,
-      status,
+      companyId,
+      ...pageQuery(req, "employeeCode"),
+      search: textQuery(req, "search"),
+      department: textQuery(req, "department"),
+      status: statusSchema.optional().catch(undefined).parse(req.query.status),
     });
-
     res.json({ data: employees.map(serializeEmployee), total });
   };
 
   getOne = async (req: Request, res: Response): Promise<void> => {
-    const ctx = getRequestContext();
-    if (!ctx?.companyId) throw new UnauthorizedError("Not authenticated");
-
-    const id = BigInt(String(req.params.id));
-    const employee = await this.repo.getOne(ctx.companyId, id);
-    if (!employee) { res.status(404).json({ error: { code: "NOT_FOUND", message: "Employee not found" } }); return; }
+    const companyId = currentCompanyId();
+    const id = publicIdParam(req, "Employee");
+    const employee = await this.repo.getOne(companyId, id);
+    if (!employee) throw new NotFoundError("Employee not found");
 
     res.json(serializeEmployee(employee));
   };
 
   create = async (req: Request, res: Response): Promise<void> => {
-    const ctx = getRequestContext();
-    if (!ctx?.companyId || !ctx.userId) throw new UnauthorizedError("Not authenticated");
-
+    const { companyId, userId } = currentUser();
     const body = createEmployeeSchema.parse(req.body);
 
     const employee = await this.repo.create({
-      companyId: ctx.companyId,
-      createdBy: ctx.userId,
+      companyId,
+      createdBy: userId,
       workEmail: body.workEmail,
       password: body.password,
-      firstName: body.firstName,
-      lastName: body.lastName,
-      dateOfBirth: body.dateOfBirth ? new Date(body.dateOfBirth) : undefined,
-      gender: body.gender as Gender | undefined,
-      phone: body.phone || undefined,
-      personalEmail: body.personalEmail || undefined,
-      addressLine1: body.addressLine1 || undefined,
-      city: body.city || undefined,
-      state: body.state || undefined,
-      pincode: body.pincode || undefined,
-      department: body.department || undefined,
-      designation: body.designation || undefined,
-      employmentType: body.employmentType as EmploymentType,
-      dateOfJoining: new Date(body.dateOfJoining),
-      status: body.status as EmployeeStatus,
-      basicSalaryPaise: BigInt(body.basicSalaryRupees * 100),
-      annualCtcPaise: BigInt(body.annualCtcRupees * 100),
-      panNumber: body.panNumber || undefined,
-      pfNumber: body.pfNumber || undefined,
-      esiNumber: body.esiNumber || undefined,
-      ifscCode: body.ifscCode || undefined,
-      bankName: body.bankName || undefined,
+      profile: {
+        ...toColumns(body),
+        firstName: body.firstName,
+        lastName: body.lastName,
+        dateOfJoining: new Date(body.dateOfJoining),
+      },
     });
-
     res.status(201).json(serializeEmployee(employee));
   };
 
   update = async (req: Request, res: Response): Promise<void> => {
-    const ctx = getRequestContext();
-    if (!ctx?.companyId || !ctx.userId) throw new UnauthorizedError("Not authenticated");
-
-    const id = BigInt(String(req.params.id));
+    const { companyId, userId } = currentUser();
+    const id = publicIdParam(req, "Employee");
     const body = createEmployeeSchema.partial().parse(req.body);
 
-    const employee = await this.repo.update(ctx.companyId, id, ctx.userId, {
-      ...(body.firstName && { firstName: body.firstName }),
-      ...(body.lastName && { lastName: body.lastName }),
-      ...(body.dateOfBirth ? { dateOfBirth: new Date(body.dateOfBirth) } : {}),
-      ...(body.gender ? { gender: body.gender as Gender } : {}),
-      ...(body.phone !== undefined ? { phone: body.phone || undefined } : {}),
-      ...(body.personalEmail !== undefined ? { personalEmail: body.personalEmail || undefined } : {}),
-      ...(body.addressLine1 !== undefined ? { addressLine1: body.addressLine1 || undefined } : {}),
-      ...(body.city !== undefined ? { city: body.city || undefined } : {}),
-      ...(body.state !== undefined ? { state: body.state || undefined } : {}),
-      ...(body.pincode !== undefined ? { pincode: body.pincode || undefined } : {}),
-      ...(body.department !== undefined ? { department: body.department || undefined } : {}),
-      ...(body.designation !== undefined ? { designation: body.designation || undefined } : {}),
-      ...(body.employmentType ? { employmentType: body.employmentType as EmploymentType } : {}),
-      ...(body.dateOfJoining ? { dateOfJoining: new Date(body.dateOfJoining) } : {}),
-      ...(body.status ? { status: body.status as EmployeeStatus } : {}),
-      ...(body.basicSalaryRupees !== undefined ? { basicSalaryPaise: BigInt(body.basicSalaryRupees * 100) } : {}),
-      ...(body.panNumber !== undefined ? { panNumber: body.panNumber || undefined } : {}),
-      ...(body.pfNumber !== undefined ? { pfNumber: body.pfNumber || undefined } : {}),
-      ...(body.esiNumber !== undefined ? { esiNumber: body.esiNumber || undefined } : {}),
-      ...(body.ifscCode !== undefined ? { ifscCode: body.ifscCode || undefined } : {}),
-      ...(body.bankName !== undefined ? { bankName: body.bankName || undefined } : {}),
-    });
-
-    if (!employee) { res.status(404).json({ error: { code: "NOT_FOUND", message: "Employee not found" } }); return; }
+    const employee = await this.repo.update(companyId, id, userId, toColumns(body));
+    if (!employee) throw new NotFoundError("Employee not found");
 
     res.json(serializeEmployee(employee));
   };

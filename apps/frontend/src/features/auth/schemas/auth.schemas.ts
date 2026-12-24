@@ -1,0 +1,38 @@
+import { z } from "zod";
+
+export const userSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  firstName: z.string(),
+  lastName: z.string(),
+  role: z.string(),
+  companyId: z.string(),
+  companyName: z.string(),
+  mfaEnabled: z.boolean(),
+});
+export const sessionSchema = z.object({ user: userSchema });
+export type SessionUser = z.infer<typeof userSchema>;
+
+export const mfaEnrollSchema = z.object({ secret: z.string(), otpauthUrl: z.string(), qrCodeDataUrl: z.string() });
+
+export const totpCodeSchema = z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code");
+
+export const loginFormSchema = z.object({
+  email: z.string().trim().email("Enter a valid email"),
+  password: z.string().min(1, "Enter your password"),
+  // Filled in only after the backend asks for it.
+  totpCode: z.union([z.literal(""), totpCodeSchema]),
+});
+export type LoginForm = z.output<typeof loginFormSchema>;
+
+export const registerFormSchema = z
+  .object({
+    companyName: z.string().trim().min(2, "Enter your company name").max(200),
+    firstName: z.string().trim().min(1, "Enter your first name").max(100),
+    lastName: z.string().trim().min(1, "Enter your last name").max(100),
+    email: z.string().trim().email("Enter a valid email"),
+    password: z.string().min(8, "Use at least 8 characters").max(128),
+    confirmPassword: z.string(),
+  })
+  .refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "The passwords don't match" });
+export type RegisterForm = z.output<typeof registerFormSchema>;

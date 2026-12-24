@@ -22,25 +22,25 @@ export function createPrismaClient(_env: Env): PrismaClient {
 
 export type DbClient = PrismaClient;
 
-export async function setTenantSession(db: DbClient, companyId: bigint): Promise<void> {
-  await db.$executeRaw`SELECT set_config('app.current_company_id', ${companyId.toString()}, true)`;
-}
-
+/**
+ * Runs company-scoped work as the restricted payroll_app role, so row-level security
+ * applies even though the login itself bypasses it. Both settings end with the transaction.
+ */
 export async function withTenant<T>(
   db: DbClient,
   companyId: bigint,
   fn: (tx: DbClient) => Promise<T>,
 ): Promise<T> {
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.current_company_id', ${companyId.toString()}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.current_company_id', ${companyId.toString()}, true), set_config('role', 'payroll_app', true)`;
     return fn(tx as DbClient);
   });
 }
 
-/** Used for login/register before tenant context exists. Never use in tenant-scoped handlers. */
+/**
+ * Runs as the login role, which sees every company. Only for sign-in and registration,
+ * before the company is known. Never use in company-scoped handlers.
+ */
 export async function withBypassRls<T>(db: DbClient, fn: (tx: DbClient) => Promise<T>): Promise<T> {
-  return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'true', true)`;
-    return fn(tx as DbClient);
-  });
+  return db.$transaction(async (tx) => fn(tx as DbClient));
 }

@@ -1,7 +1,8 @@
 import type { EmployeeStatus, Prisma } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
-import { ConflictError, ValidationError } from "../common/errors/app-error.js";
+import { ConflictError, NotFoundError, ValidationError } from "../common/errors/app-error.js";
+import { payFromBasicOnly, payFromStructure, type Pay } from "./payroll-calculation.js";
 
 export interface GeneratePayrollRunOptions {
   companyId: bigint;
@@ -10,16 +11,8 @@ export interface GeneratePayrollRunOptions {
   period: string;
 }
 
-interface ComputedComponent {
-  componentId: bigint;
-  componentName: string;
-  componentCode: string;
-  componentType: "earning" | "deduction";
-  amountPaise: bigint;
-}
-
 const RUN_SUMMARY_SELECT = {
-  id: true,
+  publicId: true,
   financialYear: true,
   period: true,
   status: true,
@@ -28,7 +21,8 @@ const RUN_SUMMARY_SELECT = {
   totalGrossPaise: true,
   totalDeductionsPaise: true,
   totalNetPaise: true,
-} as const;
+} satisfies Prisma.PayrollRunSelect;
+export type RunSummary = Prisma.PayrollRunGetPayload<{ select: typeof RUN_SUMMARY_SELECT }>;
 
 const RUN_DETAIL_SELECT = {
   ...RUN_SUMMARY_SELECT,
@@ -36,10 +30,9 @@ const RUN_DETAIL_SELECT = {
     select: { name: true },
   },
   lines: {
-    orderBy: { employeeCode: "asc" as const },
+    orderBy: { employeeCode: "asc" },
     select: {
       id: true,
-      employeeId: true,
       employeeCode: true,
       employeeName: true,
       department: true,
@@ -50,7 +43,7 @@ const RUN_DETAIL_SELECT = {
       netSalaryPaise: true,
       createdAt: true,
       salaryComponents: {
-        orderBy: [{ componentType: "asc" as const }, { id: "asc" as const }],
+        orderBy: [{ componentType: "asc" }, { id: "asc" }],
         select: {
           id: true,
           componentId: true,
@@ -62,7 +55,8 @@ const RUN_DETAIL_SELECT = {
       },
     },
   },
-} as const;
+} satisfies Prisma.PayrollRunSelect;
+export type RunDetail = Prisma.PayrollRunGetPayload<{ select: typeof RUN_DETAIL_SELECT }>;
 
 function parsePeriodRange(period: string) {
   if (!/^\d{6}$/.test(period)) {
@@ -72,7 +66,7 @@ function parsePeriodRange(period: string) {
   const year = Number(period.slice(0, 4));
   const month = Number(period.slice(4, 6));
 
-  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+  if (month < 1 || month > 12) {
     throw new ValidationError("Period must contain a valid month");
   }
 
@@ -88,109 +82,6 @@ function assertFinancialYear(financialYear: string) {
   }
 }
 
-// ── salary component computation ─────────────────────────────────────────────
-
-function computeSalaryComponents(
-  structureComponents: Array<{
-    displayOrder: number;
-    valueOverride: { toNumber(): number } | null;
-    component: {
-      id: bigint;
-      name: string;
-      code: string;
-      type: string;
-      calculationType: string;
-      defaultValue: { toNumber(): number };
-    };
-  }>,
-  annualCtcPaise: bigint,
-): { components: ComputedComponent[]; grossPaise: bigint; deductionsPaise: bigint; basicPaise: bigint } {
-  const monthlyCtcPaise = annualCtcPaise / 12n;
-  const results: ComputedComponent[] = [];
-  let basicPaise = 0n;
-  let totalEarningsPaise = 0n;
-
-  const sorted = [...structureComponents].sort((a, b) => a.displayOrder - b.displayOrder);
-
-  const getValue = (sc: typeof sorted[0]) =>
-    sc.valueOverride !== null ? sc.valueOverride.toNumber() : sc.component.defaultValue.toNumber();
-
-  const push = (sc: typeof sorted[0], amountPaise: bigint) => {
-    results.push({
-      componentId: sc.component.id,
-      componentName: sc.component.name,
-      componentCode: sc.component.code,
-      componentType: sc.component.type as "earning" | "deduction",
-      amountPaise,
-    });
-  };
-
-  // Pass 1: flat + pct_of_ctc earnings (includes Basic which must come first by displayOrder)
-  for (const sc of sorted) {
-    if (sc.component.type !== "earning") continue;
-    const calc = sc.component.calculationType;
-    if (calc === "residual" || calc === "pct_of_basic" || calc === "pct_of_gross") continue;
-
-    const value = getValue(sc);
-    let amt = 0n;
-
-    if (calc === "pct_of_ctc") {
-      amt = BigInt(Math.round(Number(monthlyCtcPaise) * value / 100));
-      if (sc.component.code === "BASIC") basicPaise = amt;
-    } else if (calc === "flat") {
-      amt = BigInt(Math.round(value * 100)); // value stored in rupees
-    }
-
-    totalEarningsPaise += amt;
-    push(sc, amt);
-  }
-
-  // Pass 2: pct_of_basic earnings (HRA etc.) — Basic must be set from Pass 1
-  for (const sc of sorted) {
-    if (sc.component.type !== "earning" || sc.component.calculationType !== "pct_of_basic") continue;
-    const amt = BigInt(Math.round(Number(basicPaise) * getValue(sc) / 100));
-    totalEarningsPaise += amt;
-    push(sc, amt);
-  }
-
-  // Pass 3: residual earnings (Special Allowance = CTC - everything else)
-  for (const sc of sorted) {
-    if (sc.component.type !== "earning" || sc.component.calculationType !== "residual") continue;
-    const amt = monthlyCtcPaise > totalEarningsPaise ? monthlyCtcPaise - totalEarningsPaise : 0n;
-    totalEarningsPaise += amt;
-    push(sc, amt);
-  }
-
-  const grossPaise = totalEarningsPaise;
-
-  // Pass 4: deductions
-  let totalDeductionsPaise = 0n;
-  for (const sc of sorted) {
-    if (sc.component.type !== "deduction") continue;
-    const calc = sc.component.calculationType;
-    const value = getValue(sc);
-    let amt = 0n;
-
-    if (calc === "statutory_pf") {
-      const raw = BigInt(Math.round(Number(basicPaise) * 12 / 100));
-      amt = raw > 180000n ? 180000n : raw; // capped at ₹1,800 = 180,000 paise
-    } else if (calc === "flat") {
-      amt = BigInt(Math.round(value * 100));
-    } else if (calc === "pct_of_basic") {
-      amt = BigInt(Math.round(Number(basicPaise) * value / 100));
-    } else if (calc === "pct_of_gross") {
-      amt = BigInt(Math.round(Number(grossPaise) * value / 100));
-    }
-
-    totalDeductionsPaise += amt;
-    push(sc, amt);
-  }
-
-  return { components: results, grossPaise, deductionsPaise: totalDeductionsPaise, basicPaise };
-}
-
-// ── repository ────────────────────────────────────────────────────────────────
-
 export class PayrollRepository {
   constructor(private readonly db: DbClient) {}
 
@@ -204,21 +95,21 @@ export class PayrollRepository {
     });
   }
 
-  async getOne(companyId: bigint, id: bigint) {
+  async getOne(companyId: bigint, publicId: string) {
     return withTenant(this.db, companyId, async (tx) => {
       return tx.payrollRun.findFirst({
-        where: { id, companyId },
+        where: { publicId, companyId },
         select: RUN_DETAIL_SELECT,
       });
     });
   }
 
-  async deleteRun(companyId: bigint, id: bigint) {
+  async deleteRun(companyId: bigint, publicId: string) {
     return withTenant(this.db, companyId, async (tx) => {
-      const run = await tx.payrollRun.findFirst({ where: { id, companyId }, select: { id: true, status: true } });
-      if (!run) throw new ValidationError("Payroll run not found");
-      if (run.status === "approved") throw new ValidationError("Approved payroll runs cannot be deleted");
-      await tx.payrollRun.delete({ where: { id } });
+      const run = await tx.payrollRun.findFirst({ where: { publicId, companyId }, select: { id: true, status: true } });
+      if (!run) throw new NotFoundError("Payroll run not found");
+      if (run.status === "locked") throw new ValidationError("Locked payroll runs cannot be deleted");
+      await tx.payrollRun.delete({ where: { id: run.id } });
     });
   }
 
@@ -275,7 +166,8 @@ export class PayrollRepository {
           effectiveFrom: { lte: end },
           OR: [{ effectiveTo: null }, { effectiveTo: { gte: start } }],
         },
-        orderBy: { effectiveFrom: "desc" },
+        // The newest wins, also when two salaries start on the same day.
+        orderBy: [{ effectiveFrom: "desc" }, { id: "desc" }],
         include: {
           structure: {
             include: {
@@ -289,7 +181,7 @@ export class PayrollRepository {
       });
 
       // Key: employeeId → latest assignment
-      const assignmentMap = new Map<bigint, typeof assignments[0]>();
+      const assignmentMap = new Map<bigint, (typeof assignments)[number]>();
       for (const a of assignments) {
         if (!assignmentMap.has(a.employeeId)) {
           assignmentMap.set(a.employeeId, a);
@@ -300,54 +192,29 @@ export class PayrollRepository {
       const lines = employees.map((employee) => {
         const assignment = assignmentMap.get(employee.id);
 
-        let basicSalaryPaise: bigint;
-        let grossSalaryPaise: bigint;
-        let deductionsPaise: bigint;
-        let netSalaryPaise: bigint;
-        let computedComponents: ComputedComponent[] = [];
-
-        if (assignment) {
-          const result = computeSalaryComponents(
-            assignment.structure.components,
-            assignment.annualCtcPaise,
-          );
-          computedComponents = result.components;
-          basicSalaryPaise = result.basicPaise;
-          grossSalaryPaise = result.grossPaise;
-          deductionsPaise = result.deductionsPaise;
-          netSalaryPaise = grossSalaryPaise - deductionsPaise;
+        let pay: Pay;
+        if (assignment?.structure) {
+          pay = payFromStructure(assignment.structure.components, assignment.annualCtcPaise, opts.period);
+        } else if (assignment?.monthlyBasicPaise) {
+          pay = payFromBasicOnly(assignment.monthlyBasicPaise, assignment.pfApplicable, opts.period);
         } else {
-          // Fallback: employee's basicSalaryPaise with no deductions
-          basicSalaryPaise = employee.basicSalaryPaise;
-          grossSalaryPaise = employee.basicSalaryPaise;
-          deductionsPaise = BigInt(0);
-          netSalaryPaise = employee.basicSalaryPaise;
+          // No salary set: the Basic on the employee's record, with no deductions.
+          const basic = employee.basicSalaryPaise;
+          pay = { components: [], basicPaise: basic, grossPaise: basic, deductionsPaise: 0n };
         }
 
         return {
           employee,
           companyId: opts.companyId,
-          basicSalaryPaise,
-          grossSalaryPaise,
-          deductionsPaise,
-          netSalaryPaise,
-          computedComponents,
+          basicSalaryPaise: pay.basicPaise,
+          grossSalaryPaise: pay.grossPaise,
+          deductionsPaise: pay.deductionsPaise,
+          netSalaryPaise: pay.grossPaise - pay.deductionsPaise,
+          computedComponents: pay.components,
         };
       });
 
-      const totals = lines.reduce(
-        (acc, line) => {
-          acc.totalGrossPaise += line.grossSalaryPaise;
-          acc.totalDeductionsPaise += line.deductionsPaise;
-          acc.totalNetPaise += line.netSalaryPaise;
-          return acc;
-        },
-        {
-          totalGrossPaise: BigInt(0),
-          totalDeductionsPaise: BigInt(0),
-          totalNetPaise: BigInt(0),
-        },
-      );
+      const total = (amount: (line: (typeof lines)[number]) => bigint) => lines.reduce((sum, line) => sum + amount(line), 0n);
 
       // Create the run with all lines and their component breakdowns
       const run = await tx.payrollRun.create({
@@ -358,9 +225,9 @@ export class PayrollRepository {
           status: "generated",
           generatedBy: opts.generatedBy,
           employeeCount: lines.length,
-          totalGrossPaise: totals.totalGrossPaise,
-          totalDeductionsPaise: totals.totalDeductionsPaise,
-          totalNetPaise: totals.totalNetPaise,
+          totalGrossPaise: total((l) => l.grossSalaryPaise),
+          totalDeductionsPaise: total((l) => l.deductionsPaise),
+          totalNetPaise: total((l) => l.netSalaryPaise),
           lines: {
             create: lines.map((l) => ({
               companyId: opts.companyId,
