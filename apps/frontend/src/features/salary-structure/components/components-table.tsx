@@ -1,15 +1,14 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil } from "lucide-react";
 import { useMemo } from "react";
 import { DataTable } from "@/shared/components/data-table";
 import { EmptyState } from "@/shared/components/states";
 import { StatusBadge } from "@/shared/components/status-badge";
-import { Button } from "@/shared/components/ui/button";
 import type { ExcelColumn } from "@/shared/utils/excel";
 import { CALCULATION_LABELS } from "../constants/calculation-types";
 import { useSalaryComponents } from "../hooks/use-salary";
 import type { SalaryComponent } from "../schemas/salary.schemas";
 import { compareValues, describeValue } from "../service/salary.service";
+import { EditMenu } from "./edit-menu";
 
 const EXCEL_COLUMNS: ExcelColumn<SalaryComponent>[] = [
   { header: "Component", value: (c) => c.name, width: 24 },
@@ -19,7 +18,12 @@ const EXCEL_COLUMNS: ExcelColumn<SalaryComponent>[] = [
   { header: "Default value", value: (c) => describeValue(c) },
 ];
 
-export function ComponentsTable({ onEdit }: { onEdit: (component: SalaryComponent) => void }) {
+interface ComponentsTableProps {
+  onEdit: (component: SalaryComponent) => void;
+  onDelete: (component: SalaryComponent) => void;
+}
+
+export function ComponentsTable({ onEdit, onDelete }: ComponentsTableProps) {
   const { data, error, refetch } = useSalaryComponents();
   const columns = useMemo<ColumnDef<SalaryComponent, string>[]>(
     () => [
@@ -48,13 +52,16 @@ export function ComponentsTable({ onEdit }: { onEdit: (component: SalaryComponen
         header: () => <span className="sr-only">Actions</span>,
         meta: { className: "w-12" },
         cell: ({ row }) => (
-          <Button variant="ghost" size="icon-sm" aria-label={`Edit ${row.original.name}`} onClick={() => onEdit(row.original)}>
-            <Pencil />
-          </Button>
+          <EditMenu
+            name={row.original.name}
+            inUse={row.original.structureCount ? "used in a structure" : undefined}
+            onEdit={() => onEdit(row.original)}
+            onDelete={() => onDelete(row.original)}
+          />
         ),
       },
     ],
-    [onEdit],
+    [onEdit, onDelete],
   );
   return (
     <DataTable

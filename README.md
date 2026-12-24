@@ -1,6 +1,42 @@
-# Payroll System
+# PeopleDesk
 
-A multi-tenant SaaS payroll portal for Indian companies. Built as a modular monolith with company-level tenant isolation using PostgreSQL Row-Level Security (RLS).
+Payroll, employee records and client work for Indian companies. Many companies can use one installation, and each sees only its own data. The repository and packages are still called `payroll`.
+
+---
+
+## What It Does
+
+| Area | Features |
+|---|---|
+| **Employees** | Records, departments, joining and leaving dates, a login for each person |
+| **Salaries** | Salary structures from a yearly CTC, or a monthly Basic only; each with or without PF |
+| **Payroll** | Monthly runs with part-month pay, unpaid leave, bonuses, overtime, advances, fines and reimbursements |
+| **Deductions** | PF, ESI, professional tax and income tax (TDS) |
+| **Payslips** | PDF with the company's logo; employees see their own once a payroll is confirmed |
+| **Client work** | Clients, projects, domains and VMs, with reminders before a renewal |
+| **Company** | Own logo, portal users, password resets, two-step sign-in, light and dark mode |
+
+Every table can be sorted and exported to Excel.
+
+### A month's payroll
+
+1. **Run payroll** for the month. It starts as a draft that only admins and HR can see.
+2. Add unpaid leave, bonuses and one-off deductions. Each save works the draft out again. After changing a salary or a setting, click **Recalculate**.
+3. An admin clicks **Confirm payroll**. The payslips become final and employees can see their own.
+4. If something is wrong, an admin can **Reopen** it with a reason, which is recorded.
+
+### Deductions and their limits
+
+PF is set with each person's salary. ESI, professional tax and TDS are off until an admin turns them on under **Settings → Payroll deductions**.
+
+| Deduction | How it is worked out | Not covered |
+|---|---|---|
+| PF | 12% of Basic, up to ₹25,000 (₹15,000 before October 2026) | Employer's share |
+| ESI | 0.75% of gross pay, when full monthly pay is ₹21,000 or less | Employer's share; the higher limit for people with disabilities |
+| Professional tax | Andhra Pradesh, Assam, Gujarat, Karnataka, Maharashtra, Telangana and West Bengal | Other states: add a fixed deduction to the salary structure |
+| TDS | New tax regime for 2026-27, spread over the rest of the year | Old regime: enter a fixed monthly amount for the person |
+
+> **Before paying anyone:** have an accountant check the first month. The rates come mostly from payroll guides, not official notifications. The rules are in `apps/backend/src/payroll/deductions/`, and the tax slabs need checking every April.
 
 ---
 
@@ -12,8 +48,8 @@ A multi-tenant SaaS payroll portal for Indian companies. Built as a modular mono
 | Backend | Node.js + Express 5 + TypeScript (ESM) |
 | Database | PostgreSQL (via Prisma ORM), hosted or in Docker |
 | Auth | Cookie-based JWT (httpOnly) + Argon2id + TOTP MFA + Google OAuth |
-| Encryption | AES-256-GCM (node:crypto) for PII fields (Aadhaar, bank account, MFA secret) |
-| Money | All currency stored as BIGINT paise — never floats |
+| Encryption | AES-256-GCM (node:crypto) for PAN, PF and ESI numbers and two-step sign-in secrets |
+| Money | Stored as whole paise (BIGINT) |
 | Infra (dev) | Docker Compose (Postgres) |
 | Monorepo | npm workspaces (`apps/*`, `packages/*`) |
 
@@ -26,22 +62,23 @@ Browser (React)
         │  HTTP + httpOnly cookies
         ▼
 Express API  (:4000)
-   ├── Auth middleware  (checks the JWT cookie → companyId + userId for this request)
+   ├── Auth middleware  (checks the JWT cookie and that the login is still on → companyId + userId)
+   ├── First password   (someone with a temporary password can only change it)
    ├── Role check       (which roles may use the route)
-   ├── Route modules    (auth, users, departments, employees, salary-structure, payroll)
-   └── withTenant()     (sets app.current_company_id → RLS applies)
+   ├── Route modules    (auth, company, users, departments, employees, salary-structure, payroll, business)
+   └── withTenant()     (switches to the payroll_app role for one company → RLS applies)
               │
               ▼
        PostgreSQL
         ├── Row-Level Security  (every table isolated by company_id)
-        └── RLS bypass  (sign-in and registration only)
+        └── Login role  (sees every company; used only for sign-in, registration and session checks)
 ```
 
 ### Multi-Tenancy Model
 - Every table has a `company_id` column
-- Postgres RLS policies enforce isolation at the database level — a query from Company A can never touch Company B's rows
-- The backend sets `app.current_company_id` as a Postgres session variable before every query
-- Auth bootstrap (login/register) uses `app.bypass_rls = true` to look up users before a tenant context exists
+- `withTenant()` runs each piece of work in a transaction as `payroll_app`, a restricted role that cannot log in, with `app.current_company_id` set. RLS policies then show it only that company's rows
+- The queries also filter by company themselves, so there are two separate checks
+- Sign-in, registration and session checks use `withBypassRls()`, because the company isn't known yet. It runs as the normal database login, which RLS does not limit, so never use it for anything else
 
 ### Auth Flow
 ```
@@ -55,11 +92,15 @@ GET  /auth/google    →  redirects to Google OAuth
 GET  /auth/google/callback  →  exchanges code → finds user by email → sets cookies
 ```
 
+- A password set by someone else (a new account or a reset) is temporary. Until the person chooses their own, the other routes answer `403 PASSWORD_CHANGE_REQUIRED`.
+- Turning a login off or resetting its password ends its sessions within 15 seconds.
+- An email can belong to only one login across all companies.
+
 ### Role-Based Access
 | Role | Access |
 |---|---|
-| `company_admin` | Full access — all modules, settings, user management |
-| `hr` | Departments, employees, salary structures, payroll |
+| `company_admin` | Everything, including confirming payroll, deduction settings, the logo, portal users and client work |
+| `hr` | Departments, employees and their logins, salary structures, and preparing payroll (not confirming it) |
 | `employee` | Own payslips |
 
 ---
@@ -72,7 +113,7 @@ payroll_system/
 │   ├── backend/             # Express API; see apps/backend/README.md
 │   │   ├── prisma/          # Schema and migrations
 │   │   ├── src/
-│   │   │   ├── auth/  users/  departments/  employees/  salary-structure/  payroll/  business/
+│   │   │   ├── auth/  company/  users/  departments/  employees/  salary-structure/  payroll/  business/
 │   │   │   ├── common/      # Shared helpers: database, errors, sign-in, request reading
 │   │   │   └── config/      # Settings, checked at start-up
 │   │   └── test/
@@ -80,7 +121,7 @@ payroll_system/
 │       └── src/
 │           ├── app/         # Start-up, router, page guards, layout
 │           ├── config/      # Routes, menu, permissions
-│           ├── features/    # auth, departments, employees, payroll, salary-structure, business, users, …
+│           ├── features/    # auth, employees, payroll, deductions, logins, business, settings, …
 │           └── shared/      # Reusable components, API client, helpers
 ├── packages/shared/         # Sign-in rules (Zod) and types used by the backend
 ├── docker/                  # Local Postgres, if you don't use a hosted one
@@ -91,7 +132,7 @@ payroll_system/
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22+
 - A PostgreSQL database: hosted (such as Supabase) or local with Docker Desktop
 - npm 10+
 
@@ -123,7 +164,8 @@ docker ps
 ### 3. Configure environment
 
 ```bash
-copy .env.example apps\backend\.env
+copy .env.example apps\backend\.env      # Windows
+cp .env.example apps/backend/.env         # macOS or Linux
 ```
 
 Then open `apps/backend/.env` and fill in:
@@ -155,7 +197,12 @@ CORS_ORIGIN="http://localhost:5173"
 
 ```bash
 npm run db:migrate:deploy
+npm run db:generate
 ```
+
+With a hosted database that has a connection pooler, use the direct or session connection string for migrations.
+
+> **Updating a database from before 24 December 2026?** Encrypt its PAN, PF and ESI numbers first, or the migration that requires it will stop. In `apps/backend`: `npx tsx prisma/encrypt-private-fields.ts`. It is safe to run again.
 
 ### 5. Build the shared package
 
@@ -191,6 +238,8 @@ npm run dev:web
 
 Frontend runs at **http://localhost:5173**
 
+The first time, click **Create a company** to make the company and its first admin. That admin adds employees and other users. [GETTING_STARTED.txt](GETTING_STARTED.txt) explains the next steps for admins, HR and employees.
+
 ---
 
 ## Useful Commands
@@ -211,9 +260,14 @@ npm run db:studio -w @payroll/backend
 ### Checks
 
 ```bash
-npm test -w @payroll/backend
-npm test -w @payroll/frontend
+npm run test:api                        # needs the database; about 3 minutes with a hosted one
+npm run test:web
+npm run typecheck -w @payroll/backend
+npm run typecheck -w @payroll/frontend
+npm run lint -w @payroll/frontend
 ```
+
+The backend tests wipe and use a separate `payroll_test` schema in the same database. Your real tables are not touched.
 
 ### Shared Package
 
@@ -242,11 +296,11 @@ docker logs payroll-postgres
 ### Auth (`/auth`)
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/auth/register` | Public | Register company + admin user |
+| POST | `/auth/register` | Public | Create a company, with an optional logo, and its first admin |
 | POST | `/auth/login` | Public | Login with email + password |
-| POST | `/auth/logout` | Public | Clear session cookies |
+| POST | `/auth/logout` | Public | End the session and clear its cookies |
 | POST | `/auth/refresh` | Public | Rotate refresh token |
-| GET | `/auth/me` | Protected | Get current user profile |
+| GET | `/auth/me` | Protected | The signed-in user, with their company's name and logo |
 | POST | `/auth/change-password` | Protected | Change your own password; ends your other sessions |
 | GET | `/auth/google` | Public | Start Google OAuth flow |
 | GET | `/auth/google/callback` | Public | Google OAuth callback |
@@ -277,7 +331,7 @@ docker logs payroll-postgres
 ### Employees (`/employees`)
 | Method | Path | Description |
 |---|---|---|
-| GET | `/employees` | List (search, filter, sort, pages) |
+| GET | `/employees` | List (search, filter, sort, pages). Shows only the last 4 characters of PAN, PF and ESI numbers |
 | POST | `/employees` | Create an employee and their portal account |
 | GET | `/employees/:id` | Get one |
 | PATCH | `/employees/:id` | Update |
@@ -290,8 +344,10 @@ docker logs payroll-postgres
 |---|---|---|
 | GET, POST | `/components` | List or add salary components |
 | PUT | `/components/:id` | Change a component |
+| DELETE | `/components/:id` | Delete it, if no structure uses it |
 | GET, POST | `/structures` | List or add structures |
 | GET, PUT | `/structures/:id` | Get or change a structure |
+| DELETE | `/structures/:id` | Delete it, if nobody is paid by it |
 | GET, POST | `/assignments` | List salaries, or set an employee's salary |
 
 ### Business (`/clients`, `/projects`, `/domains`, `/vms`)
@@ -313,12 +369,12 @@ The same four requests for each. They need the `company_admin` role.
 | PUT | `/runs/:id/adjustments` | Save bonuses and one-off deductions and recalculate the draft |
 | GET, PUT | `/settings` | ESI, professional tax and TDS for the company (PUT: admin) |
 | GET, PUT | `/tax/:employeeId/:financialYear` | One person's income tax details |
-| POST | `/runs/:id/lock` | Make it final and show employees their payslips (admin) |
-| POST | `/runs/:id/unlock` | Back to a draft, with a reason (admin) |
+| POST | `/runs/:id/lock` | **Confirm payroll:** make it final and show employees their payslips (admin) |
+| POST | `/runs/:id/unlock` | **Reopen:** back to a draft, with a reason (admin) |
 
-`GET /payslips` gives any signed-in person their own payslips from locked runs.
+`GET /payslips` gives any signed-in person their own payslips from confirmed runs. The API and database call these `locked`.
 
-Departments, employees, salary and payroll need the `company_admin` or `hr` role; users and business records need `company_admin`.
+Departments, employees, salary and payroll need the `company_admin` or `hr` role; the company, users and business records need `company_admin`.
 
 ### Health
 | Method | Path | Description |
@@ -343,9 +399,13 @@ Departments, employees, salary and payroll need the `company_admin` or `hr` role
 ## Key Design Decisions
 
 - **Money as paise** — all salary/payment values are stored as `BIGINT` paise (1 INR = 100 paise). The frontend sends rupees; the backend multiplies by 100 before storing and divides by 100 before returning.
-- **RLS over application-level filtering** — PostgreSQL enforces tenant isolation at the DB level, so even a bug in the application layer cannot leak cross-tenant data.
+- **RLS as well as filtering** — the queries filter by company and PostgreSQL checks again, so a query that forgets the filter still returns only one company's rows.
 - **AsyncLocalStorage for request context** — `companyId` and `userId` are set once by middleware and readable anywhere in the call stack without passing them as parameters.
-- **Shared package** — Zod schemas defined in `@payroll/shared` are used by both the backend (validation) and can be imported by the frontend (type safety). Always rebuild after changes.
+- **Shared package** — `@payroll/shared` holds the sign-in rules (Zod) and types the backend uses. Always rebuild it after changes.
+- **Encrypted numbers** — the app encrypts PAN, PF and ESI numbers before saving, and the database refuses them otherwise. Losing `FIELD_ENCRYPTION_KEY` means losing these numbers.
+- **Departments by name** — employees refer to a department by its name, which is unique within a company whatever its capitals. The database allows only names from the list and passes a rename on to the employees.
+- **Starter salaries** — every new company gets three salary structures to change or delete (`salary-structure/starter-salaries.ts`). One that earlier salaries or payslips still need is hidden instead of deleted.
+- **Logos in the database** — the browser shrinks a logo to a small PNG, stored with the company, so no file storage is needed.
 - **UUIDs in addresses** — employees and payroll runs are known outside the database by a random ID, so addresses can't be guessed. Employee codes stay short (EMP001).
 - **httpOnly cookies** — tokens are never accessible to JavaScript, preventing XSS token theft.
 

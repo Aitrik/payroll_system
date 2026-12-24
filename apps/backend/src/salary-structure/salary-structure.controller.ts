@@ -7,7 +7,7 @@ import { toIsoDate, toPaise, toRupees } from "../common/format.js";
 import { idParam, idSchema } from "../common/http/request.js";
 import type { AssignmentWithDetails, SalaryStructureRepository, StructureWithComponents } from "./salary-structure.repository.js";
 
-function serializeComponent(c: SalaryComponent) {
+function serializeComponent(c: SalaryComponent & { _count?: { structureItems: number } }) {
   return {
     id: c.id.toString(),
     companyId: c.companyId.toString(),
@@ -18,6 +18,7 @@ function serializeComponent(c: SalaryComponent) {
     defaultValue: Number(c.defaultValue),
     displayOrder: c.displayOrder,
     isActive: c.isActive,
+    structureCount: c._count?.structureItems,
   };
 }
 
@@ -50,6 +51,7 @@ function serializeAssignment(a: AssignmentWithDetails) {
     structureName: a.structure?.name ?? "Basic only",
     monthlyBasicRupees: a.monthlyBasicPaise !== null ? toRupees(a.monthlyBasicPaise) : null,
     pfApplicable: a.pfApplicable,
+    hasPf: a.pfApplicable || !!a.structure?.components.length,
     annualCtcRupees: toRupees(a.annualCtcPaise),
     effectiveFrom: toIsoDate(a.effectiveFrom),
     effectiveTo: a.effectiveTo && toIsoDate(a.effectiveTo),
@@ -107,6 +109,11 @@ export class SalaryStructureController {
     res.json({ data: serializeComponent(component) });
   };
 
+  deleteComponent = async (req: Request, res: Response): Promise<void> => {
+    await this.repo.deleteComponent(currentCompanyId(), idParam(req, "Salary component"));
+    res.status(204).end();
+  };
+
   listStructures = async (_req: Request, res: Response): Promise<void> => {
     const companyId = currentCompanyId();
     const structures = await this.repo.listStructures(companyId);
@@ -134,6 +141,11 @@ export class SalaryStructureController {
     const body = createStructureSchema.partial().parse(req.body);
     const structure = await this.repo.updateStructure(companyId, id, body);
     res.json({ data: serializeStructure(structure) });
+  };
+
+  deleteStructure = async (req: Request, res: Response): Promise<void> => {
+    await this.repo.deleteStructure(currentCompanyId(), idParam(req, "Salary structure"));
+    res.status(204).end();
   };
 
   listAssignments = async (_req: Request, res: Response): Promise<void> => {

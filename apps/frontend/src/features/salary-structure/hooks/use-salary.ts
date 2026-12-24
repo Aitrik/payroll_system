@@ -18,17 +18,9 @@ export const useEmployeeOptions = (enabled = true) =>
 
 /** Every employee's salary as of today, by employee ID. */
 export function useCurrentSalaries() {
-  const assignments = useSalaryAssignments();
-  const structures = useSalaryStructures();
-  const data = useMemo(
-    () => (assignments.data && structures.data ? currentSalaries(assignments.data, structures.data) : undefined),
-    [assignments.data, structures.data],
-  );
-  return {
-    data,
-    error: data ? null : (assignments.error ?? structures.error),
-    refetch: () => Promise.all([assignments.refetch(), structures.refetch()]),
-  };
+  const { data: assignments, error, refetch } = useSalaryAssignments();
+  const data = useMemo(() => assignments && currentSalaries(assignments), [assignments]);
+  return { data, error: data ? null : error, refetch };
 }
 
 function useSalaryMutation<V, R>(mutationFn: (variables: V) => Promise<R>, message: string) {
@@ -45,4 +37,6 @@ function useSalaryMutation<V, R>(mutationFn: (variables: V) => Promise<R>, messa
 
 export const useSaveComponent = () => useSalaryMutation(salaryService.saveComponent, "Component saved");
 export const useSaveStructure = () => useSalaryMutation(salaryService.saveStructure, "Salary structure saved");
+export const useDeleteComponent = () => useSalaryMutation(salaryService.deleteComponent, "Component deleted");
+export const useDeleteStructure = () => useSalaryMutation(salaryService.deleteStructure, "Salary structure deleted");
 export const useAssignSalary = () => useSalaryMutation(salaryService.assignSalary, "Salary saved");

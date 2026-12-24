@@ -25,7 +25,7 @@ await db.$transaction(
         if (sealed !== value) data[field] = sealed;
       }
       if (Object.keys(data).length === 0) continue;
-      await tx.employee.update({ where: { id: employee.id }, data });
+      await tx.employee.update({ where: { id: employee.id }, data, select: { id: true } });
       changed++;
     }
   },

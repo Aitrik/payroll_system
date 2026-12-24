@@ -317,6 +317,7 @@ model SalaryComponent {
   calculationType SalaryCalculationType @map("calculation_type")
   defaultValue    Decimal               @default(0) @map("default_value") @db.Decimal(15, 4)
   displayOrder    Int                   @default(0) @map("display_order")
+  /// False once deleted, when old payslips or salaries still need it.
   isActive        Boolean               @default(true) @map("is_active")
   createdAt       DateTime              @default(now()) @map("created_at")
   updatedAt       DateTime              @updatedAt @map("updated_at")
@@ -325,7 +326,7 @@ model SalaryComponent {
   structureItems  SalaryStructureComponent[]
   lineComponents  PayrollLineSalaryComponent[]
 
-  @@unique([companyId, code])
+  // The code is unique among active components: a partial index, in the migrations.
   @@index([companyId])
   @@map("salary_components")
 }
@@ -335,6 +336,7 @@ model SalaryStructure {
   companyId   BigInt    @map("company_id")
   name        String
   isDefault   Boolean   @default(false) @map("is_default")
+  /// False once deleted, when earlier salaries still need it.
   isActive    Boolean   @default(true) @map("is_active")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")

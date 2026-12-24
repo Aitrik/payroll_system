@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, User } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant, withBypassRls } from "../common/database/prisma.js";
+import { addStarterSalaries } from "../salary-structure/starter-salaries.js";
 
 const WITH_COMPANY = { company: { select: { name: true, logo: true } } } satisfies Prisma.UserInclude;
 
@@ -48,6 +49,7 @@ export class AuthRepository {
           role: "company_admin",
         },
       });
+      await addStarterSalaries(tx, company.id);
 
       return { company, user };
     });

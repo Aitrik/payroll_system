@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Page } from "@/shared/components/page";
 import { SegmentedControl } from "@/shared/components/segmented-control";
@@ -8,6 +8,7 @@ import { AssignSalaryDialog } from "../components/assign-salary-dialog";
 import { AssignmentsTable } from "../components/assignments-table";
 import { ComponentDialog } from "../components/component-dialog";
 import { ComponentsTable } from "../components/components-table";
+import { DeleteDialog, type Deleting } from "../components/delete-dialog";
 import { StructureDialog } from "../components/structure-dialog";
 import { StructuresList } from "../components/structures-list";
 import { useSalaryComponents } from "../hooks/use-salary";
@@ -36,7 +37,11 @@ export default function SalaryStructurePage() {
 
   const [component, setComponent] = useState<Editing<SalaryComponent>>(null);
   const [structure, setStructure] = useState<Editing<SalaryStructure>>(null);
+  const [deleting, setDeleting] = useState<Deleting | null>(null);
   const [assigning, setAssigning] = useState<{ salaryStructureId?: string } | null>(null);
+
+  // Kept the same between renders, because the table's columns depend on it.
+  const deleteComponent = useCallback(({ id, name }: SalaryComponent) => setDeleting({ kind: "component", id, name }), []);
 
   const add = () => {
     if (tab === "components") setComponent("new");
@@ -56,8 +61,14 @@ export default function SalaryStructurePage() {
       }
     >
       <SegmentedControl label="Section" value={tab} onChange={(value) => setParams({ tab: value }, { replace: true })} options={TABS} />
-      {tab === "structures" && <StructuresList onEdit={setStructure} onAssign={(salaryStructureId) => setAssigning({ salaryStructureId })} />}
-      {tab === "components" && <ComponentsTable onEdit={setComponent} />}
+      {tab === "structures" && (
+        <StructuresList
+          onEdit={setStructure}
+          onDelete={({ id, name }) => setDeleting({ kind: "structure", id, name })}
+          onAssign={(salaryStructureId) => setAssigning({ salaryStructureId })}
+        />
+      )}
+      {tab === "components" && <ComponentsTable onEdit={setComponent} onDelete={deleteComponent} />}
       {tab === "assignments" && <AssignmentsTable />}
 
       {component && (
@@ -74,6 +85,7 @@ export default function SalaryStructurePage() {
           onClose={() => setStructure(null)}
         />
       )}
+      {deleting && <DeleteDialog item={deleting} onClose={() => setDeleting(null)} />}
       {assigning && <AssignSalaryDialog {...assigning} onClose={() => setAssigning(null)} />}
     </Page>
   );

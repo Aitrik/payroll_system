@@ -12,6 +12,8 @@ export const componentSchema = z.object({
   defaultValue: z.number(),
   displayOrder: z.number(),
   isActive: z.boolean(),
+  /** How many structures use it. */
+  structureCount: z.number().optional(),
 });
 export type SalaryComponent = z.infer<typeof componentSchema>;
 
@@ -20,6 +22,7 @@ export const structureSchema = z.object({
   name: z.string(),
   isDefault: z.boolean(),
   isActive: z.boolean(),
+  /** How many people are paid by it now or later. */
   employeeCount: z.number().optional(),
   components: z.array(
     z.object({
@@ -45,6 +48,7 @@ export const assignmentSchema = z.object({
   annualCtcRupees: z.number(),
   monthlyBasicRupees: z.number().nullable(),
   pfApplicable: z.boolean(),
+  hasPf: z.boolean(),
   effectiveFrom: z.string(),
   effectiveTo: z.string().nullable(),
 });

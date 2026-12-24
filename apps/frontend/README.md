@@ -16,7 +16,7 @@ npm run test:web
 src/
   app/        start-up, router, page guards, sidebar and layout
   config/     routes, menu, permissions, environment
-  features/   one folder per area: auth, employees, payroll, salary-structure, users, ...
+  features/   one folder per area: auth, employees, payroll, deductions, logins, business, ...
   shared/     reusable parts that know nothing about payroll features
     components/     DataTable, Page, FormDialog, StatCard, charts, form fields...
     components/ui/  shadcn/ui building blocks
@@ -37,6 +37,7 @@ Inside a feature: `pages → components → hooks → service → api`. Each lay
 - `shared/` never imports from `features/`.
 - Ask for permissions (`useCan`), never role names. The menu hides pages, but the backend is what protects data.
 - Use colour names such as `bg-card` or `text-muted-foreground`, not fixed colours.
+- The app's name is `APP_NAME` in `config/app.ts`, and also in `index.html`.
 - Anything that deletes goes through `ConfirmDialog`.
 
 ## Adding a page

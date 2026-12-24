@@ -12,11 +12,13 @@ export function createSalaryStructureRouter(db: DbClient, env: Env): Router {
   router.get("/components", controller.listComponents);
   router.post("/components", controller.createComponent);
   router.put("/components/:id", controller.updateComponent);
+  router.delete("/components/:id", controller.deleteComponent);
 
   router.get("/structures", controller.listStructures);
   router.get("/structures/:id", controller.getStructure);
   router.post("/structures", controller.createStructure);
   router.put("/structures/:id", controller.updateStructure);
+  router.delete("/structures/:id", controller.deleteStructure);
 
   router.get("/assignments", controller.listAssignments);
   router.post("/assignments", controller.assignSalary);

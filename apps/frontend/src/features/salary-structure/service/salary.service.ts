@@ -21,6 +21,9 @@ export const salaryService = {
     return (await salaryApi.saveStructure(id, { ...values, components })).data;
   },
 
+  deleteComponent: salaryApi.deleteComponent,
+  deleteStructure: salaryApi.deleteStructure,
+
   async assignSalary(values: AssignForm): Promise<void> {
     const { employeeId, effectiveFrom } = values;
     await salaryApi.assign(
@@ -76,18 +79,13 @@ export interface CurrentSalary {
 }
 
 /** Each employee's salary on the given day. Later and ended assignments are left out. */
-export function currentSalaries(
-  assignments: SalaryAssignment[],
-  structures: SalaryStructure[],
-  today = todayIso(),
-): Map<string, CurrentSalary> {
-  const pfStructures = new Set(structures.filter(structureHasPf).map((s) => s.id));
+export function currentSalaries(assignments: SalaryAssignment[], today = todayIso()): Map<string, CurrentSalary> {
   const result = new Map<string, CurrentSalary>();
   for (const assignment of assignments) {
     const active = assignment.effectiveFrom <= today && (!assignment.effectiveTo || assignment.effectiveTo >= today);
     const known = result.get(assignment.employeeId);
     if (active && (!known || known.assignment.effectiveFrom < assignment.effectiveFrom)) {
-      result.set(assignment.employeeId, { assignment, hasPf: assignment.pfApplicable || pfStructures.has(assignment.salaryStructureId ?? "") });
+      result.set(assignment.employeeId, { assignment, hasPf: assignment.hasPf });
     }
   }
   return result;

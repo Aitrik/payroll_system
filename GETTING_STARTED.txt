@@ -1,0 +1,174 @@
+PEOPLEDESK: GETTING STARTED
+===========================
+
+What to do after your account is created.
+
+Find your part:
+  A. You created the company (company admin) .... start at A
+  B. You are HR ................................. start at B
+  C. You are an employee ........................ start at C
+
+
+---------------------------------------------------------------
+A. COMPANY ADMIN: SET UP YOUR COMPANY
+---------------------------------------------------------------
+
+You are signed in as soon as you create the company.
+Do these steps in order. You only do them once.
+
+STEP 1. Check your company settings
+  Menu: Settings
+  - Company logo: click "Upload logo" if you didn't add one.
+    It shows in the menu and on payslips.
+  - Two-step sign-in: click "Set up" to protect your account with
+    a code from your phone. Keep that phone app: a lost one can't be
+    reset from here yet.
+  - Payroll deductions: turn on what your company deducts.
+      ESI ................ if you are registered with ESIC
+      Income tax (TDS) ... if you deduct tax from salaries
+      Professional tax ... choose your state
+    Then click "Save". PF is not here. It is part of each salary.
+
+STEP 2. Add your departments
+  Menu: Departments
+  - Add each one, such as Sales or Engineering.
+  - Two departments can't have the same name.
+
+STEP 3. Decide how people are paid
+  There are two ways. You can use both.
+
+  Basic only
+    A fixed amount each month. Nothing to set up. Go to step 4.
+
+  Salary structure
+    Splits a yearly CTC into Basic, HRA and so on.
+    Menu: Salary structure
+    Your company starts with three:
+         With PF
+         No PF
+         Fixed Basic with PF
+    - Check the amounts. To change or remove one, click the three
+      dots on it, then "Edit" or "Delete".
+    - Need another line on the payslip? Open "Components" and click
+      "Add component". Then add it to a structure.
+    - Something in use can't be deleted. Give the people paid by a
+      structure another salary first.
+
+STEP 4. Add your employees
+  Menu: Employees, then "Add employee"
+  - Fill in the name, work email and joining date.
+  - First password: a temporary one. They choose their own when
+    they first sign in.
+  - Paid by: choose "Basic only" or a structure, then the amount.
+  - Add the PAN, PF and ESI numbers now or later. They are stored
+    encrypted.
+  - Give the person their email and first password yourself.
+    The app does not send emails.
+
+STEP 5. Add earlier pay, only if you turned on TDS
+  Open each employee, find "Income tax (TDS)" and click "Edit".
+  - Enter salary paid since April that is not in this app, and the
+    tax already deducted from it.
+  - If you skip this, too little tax may be deducted.
+
+STEP 6. Give others access (optional)
+  Menu: Portal users, then "Add user"
+  - HR ............... manages employees and prepares payroll
+  - Company admin .... can do everything, like you
+  - Add a second company admin. If you forget your password, only
+    another admin can reset it.
+  - Employees are not added here. They got a login in step 4.
+
+Next: run your first payroll. See "EVERY MONTH" below.
+
+
+---------------------------------------------------------------
+EVERY MONTH: RUN THE PAYROLL (admin and HR)
+---------------------------------------------------------------
+
+Menu: Payroll
+
+  1. Click "Run payroll" and choose the month.
+     It is a Draft. Employees can't see it.
+
+  2. Click "Unpaid leave" and enter the days, if anyone had some.
+     People who joined or left in the month are already paid for
+     their days only.
+
+  3. Click "Bonuses and deductions" for one-off items: bonus,
+     overtime, advances, fines or reimbursements.
+
+  4. Look at the "Check" column. "OK" is fine. Anything else needs
+     a look before you go on.
+
+  5. Changed a salary or a setting? Click "Recalculate".
+
+  6. An admin clicks the green "Confirm payroll" button.
+     The payslips are now final, and employees can see their own.
+
+  7. Download the payslips with "All payslips", or a table with
+     "Export Excel". The app does not send money. Pay the salaries
+     through your bank.
+
+  Found a mistake after confirming?
+     An admin clicks "Reopen", gives a reason, corrects it and
+     confirms it again.
+
+  First month: ask your accountant to check the figures before you
+  confirm.
+
+
+---------------------------------------------------------------
+B. HR
+---------------------------------------------------------------
+
+  1. Sign in with the email and first password your admin gave you.
+  2. Choose your own password when the app asks.
+  3. You can manage departments, employees and salaries (steps 2 to
+     5 above), and prepare the payroll each month.
+  4. When the draft is ready, ask an admin to confirm it.
+     HR can't confirm or reopen a payroll.
+
+
+---------------------------------------------------------------
+C. EMPLOYEE
+---------------------------------------------------------------
+
+  1. Sign in with the work email and first password your company
+     gave you.
+  2. Choose your own password when the app asks.
+  3. Open "My payslips". Choose a month to see how your pay was
+     worked out, or download it as a PDF.
+  4. No payslip yet? It appears once your company confirms that
+     month's payroll.
+
+
+---------------------------------------------------------------
+COMMON QUESTIONS
+---------------------------------------------------------------
+
+I forgot my password.
+  Employees: ask HR or an admin. HR: ask an admin.
+  They reset it and give you a temporary password.
+
+How do I change my password?
+  Menu: Settings, then "Password".
+
+It says my account is locked.
+  This happens after several wrong passwords. Wait 15 minutes and
+  try again.
+
+Someone is leaving. What do I do?
+  1. Open the employee and click "Edit details".
+  2. Set the status to "Terminated" and enter the last working day.
+     Without that date they are left out of the payroll.
+  3. After their final payslip, click "Turn off" under "Login".
+     They can then no longer see their payslips here.
+
+How do I change someone's salary?
+  Open the employee and click "Set salary". Choose the date it
+  starts on.
+
+Where are clients, projects, domains and VMs?
+  In the menu under "Business". Only company admins see them.
+  The dashboard warns you before a domain or VM needs renewing.

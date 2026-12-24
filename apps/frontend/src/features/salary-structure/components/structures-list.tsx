@@ -1,4 +1,3 @@
-import { Pencil } from "lucide-react";
 import { Panel } from "@/shared/components/panel";
 import { ErrorState, PageLoader } from "@/shared/components/states";
 import { StatusBadge } from "@/shared/components/status-badge";
@@ -9,14 +8,16 @@ import { BASIC_ONLY } from "../constants/pay-options";
 import { useSalaryStructures } from "../hooks/use-salary";
 import type { SalaryStructure } from "../schemas/salary.schemas";
 import { describeValue, structureHasPf } from "../service/salary.service";
+import { EditMenu } from "./edit-menu";
 
 interface StructuresListProps {
   onEdit: (structure: SalaryStructure) => void;
+  onDelete: (structure: SalaryStructure) => void;
   /** Gets the structure's ID, or BASIC_ONLY. */
   onAssign: (salaryStructureId: string) => void;
 }
 
-export function StructuresList({ onEdit, onAssign }: StructuresListProps) {
+export function StructuresList({ onEdit, onDelete, onAssign }: StructuresListProps) {
   const { data, error, refetch } = useSalaryStructures();
   if (error && !data) return <Panel><ErrorState error={error} onRetry={refetch} /></Panel>;
   if (!data) return <PageLoader />;
@@ -36,9 +37,12 @@ export function StructuresList({ onEdit, onAssign }: StructuresListProps) {
                 {structure.isDefault && <Badge variant="outline">Default</Badge>}
               </div>
             </div>
-            <Button variant="outline" size="icon-sm" aria-label={`Edit ${structure.name}`} onClick={() => onEdit(structure)}>
-              <Pencil />
-            </Button>
+            <EditMenu
+              name={structure.name}
+              inUse={structure.employeeCount ? "has employees" : undefined}
+              onEdit={() => onEdit(structure)}
+              onDelete={() => onDelete(structure)}
+            />
           </div>
           <ul className="space-y-2.5 text-sm">
             {structure.components.map((row) => (
