@@ -1,7 +1,10 @@
 import type { PayAdjustmentKind, Prisma } from "@prisma/client";
+import { AttendanceRepository } from "../attendance/attendance.repository.js";
+import { can, currentUser, refuseOwn } from "../common/context/request-context.js";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../common/errors/app-error.js";
+import { toIsoDate } from "../common/format.js";
 import { unsealPrivate } from "../employees/private-fields.js";
 import type { Adjustment } from "./adjustments.js";
 import { esiPeriodStart } from "./deductions/esi.js";
@@ -253,6 +256,29 @@ export class PayrollRepository {
     }, RUN_TIMEOUT);
   }
 
+  /** The unpaid days attendance shows for each payslip in a run. Null when the company doesn't use attendance that month. */
+  async suggestUnpaidLeave(companyId: bigint, publicId: string) {
+    return withTenant(this.db, companyId, async (tx) => {
+      const { id } = await this.requireRun(tx, companyId, publicId);
+      const { period, lines } = await tx.payrollRun.findFirstOrThrow({
+        where: { id, companyId }, select: { period: true, lines: { select: { id: true, employeeId: true } } },
+      });
+      const { start, end } = parsePeriodRange(period);
+      const found = await new AttendanceRepository(this.db)
+        .unpaidInMonth(tx, companyId, lines.map((l) => l.employeeId), toIsoDate(start), toIsoDate(end));
+      if (!found) return null;
+      // Their own is left out for people who may not change it anyway.
+      const mayChange = (employeeId: bigint) => can("access.manage") || found.ownerOf.get(employeeId) !== currentUser().userId;
+      return {
+        from: found.from, to: found.to,
+        entries: lines.flatMap((l) => {
+          const days = found.unpaidOf.get(l.employeeId);
+          return days !== undefined && mayChange(l.employeeId) ? [{ lineId: l.id, days }] : [];
+        }),
+      };
+    });
+  }
+
   /** Works a draft out again with today's salaries and dates, after saving the changes given. */
   async recalculate(companyId: bigint, publicId: string, userId: bigint, { unpaidLeave = [], adjustments }: DraftChanges = {}) {
     return withTenant(this.db, companyId, async (tx) => {
@@ -289,8 +315,21 @@ export class PayrollRepository {
       if (!employeeId) throw new ConflictError(STALE);
       return { ...entry, companyId, period, employeeId, createdBy: opts.userId };
     });
-    await tx.payAdjustment.deleteMany({ where: { companyId, period, employeeId: { in: [...employeeOf.values()] } } });
+    const where = { companyId, period, employeeId: { in: [...employeeOf.values()] } };
+    await this.refuseOwnAdjustments(tx, where, opts.userId, data);
+    await tx.payAdjustment.deleteMany({ where });
     await tx.payAdjustment.createMany({ data });
+  }
+
+  /** The list holds everyone's items, so only a change to the person's own ones is refused. */
+  private async refuseOwnAdjustments(
+    tx: Prisma.TransactionClient, where: Prisma.PayAdjustmentWhereInput & { companyId: bigint }, userId: bigint, after: (Adjustment & { employeeId: bigint })[],
+  ) {
+    const own = await tx.employee.findFirst({ where: { companyId: where.companyId, userId }, select: { id: true } });
+    if (!own) return;
+    const before = await tx.payAdjustment.findMany({ where: { AND: [where, { employeeId: own.id }] } });
+    const text = (items: Adjustment[]) => items.map((a) => `${a.kind} ${a.amountPaise} ${a.label ?? ""}`).sort().join("\n");
+    if (text(before) !== text(after.filter((a) => a.employeeId === own.id))) refuseOwn(userId, "bonuses and deductions");
   }
 
   private async saveUnpaidLeave(
@@ -304,12 +343,13 @@ export class PayrollRepository {
     });
     const employees = await tx.employee.findMany({
       where: { companyId, id: { in: lines.map((l) => l.employeeId) } },
-      select: { id: true, dateOfJoining: true, dateOfLeaving: true },
+      select: { id: true, dateOfJoining: true, dateOfLeaving: true, userId: true },
     });
     for (const { lineId, days } of opts.entries) {
       const line = lines.find((l) => l.id === lineId);
       const employee = employees.find((e) => e.id === line?.employeeId);
       if (!line || !employee) throw new ConflictError(STALE);
+      refuseOwn(employee.userId, "unpaid leave");
       const { employedDays } = paidDaysOf(parsePeriodRange(period), employee.dateOfJoining, employee.dateOfLeaving, 0);
       if (days > employedDays) {
         throw new ValidationError(`${line.employeeName} was employed for ${employedDays} days this month, so unpaid leave can't be ${days}`);
@@ -350,7 +390,7 @@ export class PayrollRepository {
         dateOfLeaving: true,
         gender: true,
         dateOfBirth: true,
-        workState: true,
+        workLocationEntry: { select: { state: true } },
         panNumber: true,
       },
     });
@@ -417,7 +457,7 @@ export class PayrollRepository {
         adjustments: adjustmentsOf.get(employee.id) ?? [],
         esi: company.esiEnabled ? { coveredEarlier: coveredByEsi.has(employee.id) } : null,
         professionalTax: company.professionalTaxState
-          ? { state: employee.workState ?? company.professionalTaxState, gender: employee.gender, dateOfBirth: employee.dateOfBirth }
+          ? { state: employee.workLocationEntry?.state ?? company.professionalTaxState, gender: employee.gender, dateOfBirth: employee.dateOfBirth }
           : null,
       });
       return { employee, days, pay: slip, taxCheck };

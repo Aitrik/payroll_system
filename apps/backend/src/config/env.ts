@@ -15,6 +15,13 @@ const envSchema = z.object({
   COOKIE_REFRESH_NAME: z.string().default("payroll_refresh"),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().default(900_000),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
+  /** How many proxies stand in front of the server, such as 1 on most hosts. Their word is taken for a visitor's address. */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /** Requests a minute. */
+  RATE_LIMIT_PER_ADDRESS: z.coerce.number().int().positive().default(600),
+  RATE_LIMIT_PER_PERSON: z.coerce.number().int().positive().default(300),
+  /** An hour, from one address. */
+  RATE_LIMIT_NEW_COMPANIES: z.coerce.number().int().positive().default(10),
   AUTH_LOCKOUT_THRESHOLD: z.coerce.number().default(5),
   AUTH_LOCKOUT_DURATION_MS: z.coerce.number().default(900_000),
   LOG_LEVEL: z.string().default("info"),

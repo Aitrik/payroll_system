@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { useAllEmployees } from "@/features/employees";
+import { useEmployeeNames } from "@/features/employees";
 import { FormDialog } from "@/shared/components/form-dialog";
 import { FormSection, SelectField, TextAreaField, TextField } from "@/shared/components/form-fields";
 import { PROJECT_STATUSES } from "../constants/business-options";
@@ -10,7 +10,7 @@ import { ClientField } from "./link-fields";
 
 export function ProjectForm({ project, onClose }: { project?: Project; onClose: () => void }) {
   const save = useSaveProject();
-  const { data: employees = [] } = useAllEmployees();
+  const { data: employees = [] } = useEmployeeNames();
   // Someone who has left stays visible on the projects they led.
   const leads = employees
     .filter((e) => e.status !== "terminated" || e.id === project?.lead?.id)

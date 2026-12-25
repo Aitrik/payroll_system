@@ -2,6 +2,7 @@ import { IndianRupee, Pencil } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { ROUTES } from "@/config/routes";
+import { useCan } from "@/features/auth";
 import { EmployeeTaxPanel } from "@/features/deductions";
 import { EmployeeLoginPanel } from "@/features/logins";
 import { AssignmentsTable, AssignSalaryDialog, describeSalary, useCurrentSalaries } from "@/features/salary-structure";
@@ -20,6 +21,8 @@ const PARENTS = [{ label: "Employees", to: ROUTES.employees }];
 
 export default function EmployeePage() {
   const { id = "" } = useParams();
+  const can = useCan();
+  const seesSalaries = can("salaries.view");
   const { data: employee, error, refetch } = useEmployee(id);
   const { data: salaries, error: salariesError, refetch: refetchSalaries } = useCurrentSalaries();
   const [dialog, setDialog] = useState<"edit" | "salary" | null>(null);
@@ -42,14 +45,18 @@ export default function EmployeePage() {
       parents={PARENTS}
       actions={
         <>
-          <Button variant="outline" size="sm" onClick={() => setDialog("edit")}>
-            <Pencil />
-            Edit details
-          </Button>
-          <Button size="sm" onClick={() => setDialog("salary")}>
-            <IndianRupee />
-            Set salary
-          </Button>
+          {can("employees.manage") && (
+            <Button variant="outline" size="sm" onClick={() => setDialog("edit")}>
+              <Pencil />
+              Edit details
+            </Button>
+          )}
+          {can("salaries.manage") && (
+            <Button size="sm" onClick={() => setDialog("salary")}>
+              <IndianRupee />
+              Set salary
+            </Button>
+          )}
         </>
       }
     >
@@ -61,24 +68,28 @@ export default function EmployeePage() {
               { label: "Employment type", value: labelOf(EMPLOYMENT_TYPES, employee.employmentType) },
               { label: "Joined", value: formatDate(employee.dateOfJoining) },
               { label: "Department", value: employee.department },
+              { label: "Designation", value: employee.designation },
+              { label: "Work location", value: employee.workLocation },
               ...(employee.dateOfLeaving ? [{ label: "Last working day", value: formatDate(employee.dateOfLeaving) }] : []),
             ]}
           />
         </Panel>
-        <Panel title="Current salary">
-          {salariesError ? (
-            <ErrorState error={salariesError} onRetry={refetchSalaries} />
-          ) : (
-          <DetailList
-            items={[
-              { label: "Provident Fund", value: salaries && <PfBadge salary={salary} /> },
-              { label: "Paid by", value: salary?.assignment.structureName },
-              { label: "Salary", value: salary && describeSalary(salary.assignment) },
-              { label: "Since", value: salary && formatDate(salary.assignment.effectiveFrom) },
-            ]}
-          />
-          )}
-        </Panel>
+        {seesSalaries && (
+          <Panel title="Current salary">
+            {salariesError ? (
+              <ErrorState error={salariesError} onRetry={refetchSalaries} />
+            ) : (
+              <DetailList
+                items={[
+                  { label: "Provident Fund", value: salaries && <PfBadge salary={salary} /> },
+                  { label: "Paid by", value: salary?.assignment.structureName },
+                  { label: "Salary", value: salary && describeSalary(salary.assignment) },
+                  { label: "Since", value: salary && formatDate(salary.assignment.effectiveFrom) },
+                ]}
+              />
+            )}
+          </Panel>
+        )}
         <Panel title="Personal details">
           <DetailList
             items={[
@@ -104,9 +115,9 @@ export default function EmployeePage() {
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <EmployeeLoginPanel employeeId={employee.id} name={employee.name} hasLeft={employee.status === "terminated"} />
-        <EmployeeTaxPanel employeeId={employee.id} name={employee.name} />
+        {seesSalaries && <EmployeeTaxPanel employeeId={employee.id} name={employee.name} />}
       </div>
-      <AssignmentsTable employeeId={employee.id} />
+      {seesSalaries && <AssignmentsTable employeeId={employee.id} />}
 
       {dialog === "edit" && <EditEmployeeSheet employee={employee} onClose={() => setDialog(null)} />}
       {dialog === "salary" && <AssignSalaryDialog employee={employee} onClose={() => setDialog(null)} />}

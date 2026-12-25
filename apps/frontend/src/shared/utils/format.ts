@@ -28,6 +28,18 @@ export function formatDate(value: string | null | undefined): string {
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+/** "Monday", or "Mon" in the short form, for a YYYY-MM-DD date. */
+export function weekdayName(date: string, length: "long" | "short" = "long"): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { weekday: length });
+}
+
+/** "9:05 am" for "09:05". */
+export function formatTime(time: string | null): string {
+  if (!time) return "—";
+  const [hour, minute] = time.split(":");
+  return `${Number(hour) % 12 || 12}:${minute} ${Number(hour) < 12 ? "am" : "pm"}`;
+}
+
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   return ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();

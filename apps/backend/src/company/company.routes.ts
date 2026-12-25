@@ -20,7 +20,7 @@ const addressBody = z.object({
 
 /** The company's own details. Everyone reads them with their session, from /auth/me. */
 export function createCompanyRouter(db: DbClient, env: Env): Router {
-  const router = createProtectedRouter(db, env, "company_admin");
+  const router = createProtectedRouter(db, env, ["settings.manage"]);
 
   const save = (data: Prisma.CompanyUpdateInput, action: string) => {
     const { companyId, userId } = currentUser();

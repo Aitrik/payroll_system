@@ -3,8 +3,10 @@ import { toast } from "sonner";
 import { businessKeys, type ResourceName } from "../queries/business.keys";
 import { businessService } from "../service/business.service";
 
-export const useClients = () => useQuery({ queryKey: businessKeys.list("clients"), queryFn: businessService.clients.list });
-export const useProjects = () => useQuery({ queryKey: businessKeys.list("projects"), queryFn: businessService.projects.list });
+export const useClients = ({ enabled = true } = {}) =>
+  useQuery({ queryKey: businessKeys.list("clients"), queryFn: businessService.clients.list, enabled });
+export const useProjects = ({ enabled = true } = {}) =>
+  useQuery({ queryKey: businessKeys.list("projects"), queryFn: businessService.projects.list, enabled });
 export const useDomains = ({ enabled = true } = {}) =>
   useQuery({ queryKey: businessKeys.list("domains"), queryFn: businessService.domains.list, enabled });
 export const useVms = ({ enabled = true } = {}) =>

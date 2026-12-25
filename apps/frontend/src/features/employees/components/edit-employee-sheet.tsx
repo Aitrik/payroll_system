@@ -29,6 +29,13 @@ export function EditEmployeeSheet({ employee, onClose }: { employee: Employee; o
       <JobFields control={form.control}>
         <TextField
           control={form.control}
+          name="employeeCode"
+          label="Employee code"
+          hint="Payslips already generated keep the old one."
+          maxLength={30}
+        />
+        <TextField
+          control={form.control}
           name="dateOfLeaving"
           label="Last working day"
           type="date"

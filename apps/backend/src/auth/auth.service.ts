@@ -1,6 +1,6 @@
 import { authenticator } from "otplib";
 import QRCode from "qrcode";
-import type { RegisterRequest, LoginRequest, AuthSuccessResponse, MfaEnrollResponse } from "@payroll/shared";
+import type { RegisterRequest, LoginRequest, AuthSuccessResponse, AuthUserResponse, MfaEnrollResponse } from "@payroll/shared";
 import type { Env } from "../config/env.js";
 import type { DbClient } from "../common/database/prisma.js";
 import { hashPassword, verifyPassword } from "../common/crypto/password.js";
@@ -13,7 +13,8 @@ import {
   parseDurationToMs,
 } from "../common/auth/jwt.js";
 import { forgetSession } from "../common/auth/session-check.js";
-import { AuthRepository } from "./auth.repository.js";
+import { permissionsOf } from "../roles/role-permissions.js";
+import { AuthRepository, type SessionAccount } from "./auth.repository.js";
 import { writeAuditLog } from "../common/audit/audit.service.js";
 import {
   ConflictError,
@@ -60,7 +61,7 @@ export class AuthService {
       ipAddress,
     });
 
-    return { user: this.toUserResponse({ ...user, company }) };
+    return { user: this.toUserResponse(user) };
   }
 
   async login(
@@ -72,13 +73,13 @@ export class AuthService {
       throw new UnauthorizedError("Invalid email or password");
     }
 
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
+    const attempt = { allowed: this.env.AUTH_LOCKOUT_THRESHOLD, lockMs: this.env.AUTH_LOCKOUT_DURATION_MS };
+    if (!(await this.repo.takeLoginAttempt(user.companyId, user.id, attempt))) {
       throw new UnauthorizedError("Account is temporarily locked. Try again later.");
     }
 
     const validPassword = await verifyPassword(user.passwordHash, input.password);
     if (!validPassword) {
-      await this.handleFailedLogin(user);
       throw new UnauthorizedError("Invalid email or password");
     }
 
@@ -89,6 +90,7 @@ export class AuthService {
 
     if (user.mfaEnabled) {
       if (!input.totpCode) {
+        await this.repo.returnLoginAttempt(user.companyId, user.id);
         throw new ValidationError("TOTP code required", { mfaRequired: true });
       }
       const secret = user.mfaSecretEnc ? decryptField(user.mfaSecretEnc, this.fieldKey) : null;
@@ -103,7 +105,7 @@ export class AuthService {
       status: "active",
     });
 
-    const tokens = await this.issueTokens(user.companyId, user.id, user.role);
+    const tokens = await this.issueTokens(user.companyId, user.id);
 
     await writeAuditLog(this.db, {
       companyId: user.companyId,
@@ -138,7 +140,7 @@ export class AuthService {
     }
 
     await this.repo.revokeRefreshToken(stored.id, stored.companyId);
-    return this.issueTokens(stored.companyId, stored.userId, stored.user.role);
+    return this.issueTokens(stored.companyId, stored.userId);
   }
 
   async logout(refreshToken: string | undefined, companyId?: bigint, userId?: bigint): Promise<void> {
@@ -174,7 +176,7 @@ export class AuthService {
     const changed = { passwordHash, mustChangePassword: false, sessionsFrom: new Date() };
     await this.repo.updateUser(companyId, userId, changed);
     forgetSession(userId);
-    const tokens = await this.issueTokens(companyId, userId, user.role);
+    const tokens = await this.issueTokens(companyId, userId);
     await writeAuditLog(this.db, { companyId, actorId: userId, action: "auth.password_changed", entityType: "user", entityId: userId.toString() });
     return { response: { user: this.toUserResponse({ ...user, ...changed }) }, ...tokens };
   }
@@ -217,12 +219,11 @@ export class AuthService {
     return { user: this.toUserResponse(user) };
   }
 
-  async issueTokens(companyId: bigint, userId: bigint, role: string) {
+  async issueTokens(companyId: bigint, userId: bigint) {
     const jti = AuthRepository.newRefreshJti();
     const accessToken = signAccessToken(this.env, {
       sub: userId.toString(),
       companyId: companyId.toString(),
-      roles: [role],
     });
 
     const refreshToken = signRefreshToken(this.env, {
@@ -242,38 +243,17 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
-  private async handleFailedLogin(user: { companyId: bigint; id: bigint; failedLoginCount: number; status: string }) {
-    const nextCount = user.failedLoginCount + 1;
-    const updates: { failedLoginCount: number; lockedUntil?: Date; status?: "locked" } = {
-      failedLoginCount: nextCount,
-    };
-
-    if (nextCount >= this.env.AUTH_LOCKOUT_THRESHOLD) {
-      updates.lockedUntil = new Date(Date.now() + this.env.AUTH_LOCKOUT_DURATION_MS);
-      // Keep "inactive": a lock expires, a deactivation must not.
-      if (user.status !== "inactive") updates.status = "locked";
-    }
-
-    await this.repo.updateUser(user.companyId, user.id, updates);
-  }
-
-  private toUserResponse(user: {
-    id: bigint;
-    email: string;
-    firstName: string;
-    lastName: string;
-    role: string;
-    companyId: bigint;
-    company: { name: string; logo: string | null; address: string | null };
-    mfaEnabled: boolean;
-    mustChangePassword: boolean;
-  }) {
+  private toUserResponse(user: SessionAccount): AuthUserResponse {
+    const permissions = permissionsOf(user.role);
+    if (user.employee) permissions.push("own.payslips");
+    if (user.employee && user.company.attendanceFrom) permissions.push("own.attendance");
     return {
       id: user.id.toString(),
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
-      role: user.role,
+      roleName: user.role.name,
+      permissions,
       companyId: user.companyId.toString(),
       companyName: user.company.name,
       companyLogo: user.company.logo,

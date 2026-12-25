@@ -1,29 +1,19 @@
 import { Router } from "express";
-import rateLimit from "express-rate-limit";
 import type { AuthController } from "./auth.controller.js";
 import type { Env } from "../config/env.js";
 import type { DbClient } from "../common/database/prisma.js";
 import { createAuthMiddleware } from "../common/middleware/auth.middleware.js";
+import { rateLimits } from "../common/middleware/rate-limit.middleware.js";
 import { createGoogleOAuthHandlers } from "./google.oauth.js";
 import type { AuthService } from "./auth.service.js";
 
 export function createAuthRouter(controller: AuthController, env: Env, db: DbClient, authService: AuthService): Router {
   const router = Router();
 
-  const authLimiter = rateLimit({
-    windowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
-    max: env.AUTH_RATE_LIMIT_MAX,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      error: { code: "RATE_LIMITED", message: "Too many auth attempts. Try again later." },
-    },
-  });
+  const limits = rateLimits(env);
 
-  router.use(authLimiter);
-
-  router.post("/register", controller.register);
-  router.post("/login", controller.login);
+  router.post("/register", limits.newCompany, controller.register);
+  router.post("/login", limits.signIn, controller.login);
   router.post("/refresh", controller.refresh);
   router.post("/logout", controller.logout);
 
@@ -37,10 +27,11 @@ export function createAuthRouter(controller: AuthController, env: Env, db: DbCli
 /** For every signed-in user, whatever their role. */
 export function createProtectedAuthRouter(controller: AuthController, env: Env, db: DbClient): Router {
   const router = Router();
-  router.use(createAuthMiddleware(db, env));
+  const limits = rateLimits(env);
+  router.use(createAuthMiddleware(db, env), limits.person);
   router.get("/me", controller.me);
-  router.post("/change-password", controller.changePassword);
+  router.post("/change-password", limits.ownPassword, controller.changePassword);
   router.post("/mfa/enroll", controller.mfaEnroll);
-  router.post("/mfa/verify", controller.mfaVerify);
+  router.post("/mfa/verify", limits.ownPassword, controller.mfaVerify);
   return router;
 }

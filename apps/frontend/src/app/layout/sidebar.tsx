@@ -2,7 +2,6 @@ import { LogOut, PanelLeft } from "lucide-react";
 import { Logo } from "@/shared/components/logo";
 import { Link, NavLink } from "react-router";
 import { NAVIGATION, type NavItem } from "@/config/navigation";
-import { ROLE_LABELS, type Role } from "@/config/permissions";
 import { ROUTE_PERMISSIONS, ROUTES } from "@/config/routes";
 import { useCan, useCurrentUser, useLogout } from "@/features/auth";
 import { Person } from "@/shared/components/person";
@@ -31,7 +30,7 @@ export function Sidebar({ collapsed, onNavigate }: SidebarProps) {
   const can = useCan();
   const hasLogo = !!useCurrentUser().companyLogo && !collapsed;
   const toggle = useUiStore((s) => s.toggleSidebar);
-  const allowed = (item: NavItem) => !ROUTE_PERMISSIONS[item.to] || can(ROUTE_PERMISSIONS[item.to]);
+  const allowed = (item: NavItem) => !ROUTE_PERMISSIONS[item.to] || can(...ROUTE_PERMISSIONS[item.to]);
 
   return (
     <div className="group/sidebar flex h-full flex-col px-3 py-4">
@@ -128,7 +127,7 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
         </Avatar>
       ) : (
         <div className="min-w-0 flex-1">
-          <Person name={name} detail={ROLE_LABELS[user.role as Role] ?? user.role} />
+          <Person name={name} detail={user.roleName} />
         </div>
       )}
       <Tooltip>

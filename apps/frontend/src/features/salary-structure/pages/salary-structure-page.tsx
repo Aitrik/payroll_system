@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router";
+import { useCan } from "@/features/auth";
 import { Page } from "@/shared/components/page";
 import { SegmentedControl } from "@/shared/components/segmented-control";
 import { Button } from "@/shared/components/ui/button";
@@ -33,6 +34,7 @@ type Editing<T> = T | "new" | null;
 export default function SalaryStructurePage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.value === params.get("tab"))?.value ?? "structures";
+  const canManage = useCan()("salaries.manage");
   const { data: components = [] } = useSalaryComponents();
 
   const [component, setComponent] = useState<Editing<SalaryComponent>>(null);
@@ -54,10 +56,12 @@ export default function SalaryStructurePage() {
       title="Salary structure"
       description="Set what goes into a salary, group it into structures, and assign them to employees."
       actions={
-        <Button size="sm" onClick={add}>
-          <Plus />
-          {ADD_LABELS[tab]}
-        </Button>
+        canManage && (
+          <Button size="sm" onClick={add}>
+            <Plus />
+            {ADD_LABELS[tab]}
+          </Button>
+        )
       }
     >
       <SegmentedControl label="Section" value={tab} onChange={(value) => setParams({ tab: value }, { replace: true })} options={TABS} />

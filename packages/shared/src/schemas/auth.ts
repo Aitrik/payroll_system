@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SessionPermission } from "../permissions.js";
 
 export const registerRequestSchema = z.object({
   companyName: z.string().min(2).max(200),
@@ -43,13 +44,16 @@ export interface AuthUserResponse {
   email: string;
   firstName: string;
   lastName: string;
-  role: string;
+  /** Shown to people. What they can do is in `permissions`. */
+  roleName: string;
+  permissions: SessionPermission[];
   companyId: string;
   companyName: string;
   /** A small PNG as a data URL. */
   companyLogo: string | null;
   companyAddress: string | null;
   mfaEnabled: boolean;
+  mustChangePassword: boolean;
 }
 
 export interface AuthSuccessResponse {

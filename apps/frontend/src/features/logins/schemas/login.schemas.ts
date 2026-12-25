@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 export const loginSchema = z.object({
+  userId: z.string(),
+  role: z.object({ id: z.string(), name: z.string(), kind: z.enum(["admin", "employee", "custom"]) }),
   email: z.string(),
   status: z.enum(["active", "inactive", "locked"]),
   mustChangePassword: z.boolean(),

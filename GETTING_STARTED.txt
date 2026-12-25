@@ -36,6 +36,13 @@ STEP 2. Add your departments
   - Add each one, such as Sales or Engineering.
   - Two departments can't have the same name.
 
+  Then open Masters. Fill in what you need:
+  - Designations ........ the job titles you use
+  - Work locations ...... only if some people work in another state.
+                          The state decides their professional tax.
+  - Leave types ......... casual, sick and unpaid leave are there
+  - Employee codes ...... how new codes look, such as EMP001
+
 STEP 3. Decide how people are paid
   There are two ways. You can use both.
 
@@ -61,6 +68,8 @@ STEP 4. Add your employees
   - Fill in the name, work email and joining date.
   - First password: a temporary one. They choose their own when
     they first sign in.
+  - Employee code: leave it empty for the next one. Moving from
+    another system? Type the code the person already has.
   - Paid by: choose "Basic only" or a structure, then the amount.
   - Add the PAN, PF and ESI numbers now or later. They are stored
     encrypted.
@@ -74,14 +83,48 @@ STEP 5. Add earlier pay, only if you turned on TDS
   - If you skip this, too little tax may be deducted.
 
 STEP 6. Give others access (optional)
-  Menu: Portal users, then "Add user"
+  Is the person on your payroll, such as your HR?
+    Add them as an employee (step 4). Then open Portal users, click
+    the three dots next to their name, then "Change role".
+    They keep one login and get their own payslips as well.
+  Is the person not on your payroll, such as your accountant?
+    Menu: Portal users, then "Add user"
+
+  Roles you start with:
+  - Employee ......... own payslips and attendance
   - HR ............... manages employees and prepares payroll
   - Company admin .... can do everything, like you
+  To make your own, open Roles, click "Add role" and tick what
+  people with it can do. You can change HR there too.
+
   - Add a second company admin. If you forget your password, only
     another admin can reset it.
-  - Employees are not added here. They got a login in step 4.
+  - Nobody except a company admin can change their own salary,
+    record or attendance.
+
+STEP 7. Turn on attendance (optional)
+  Menu: Masters, then "Attendance and holidays"
+  - Turn on "Use attendance" and choose the first day. From then on,
+    a working day without a check-in counts as absent, so tell
+    everyone first.
+  - Choose your weekly days off, click "Save". Then click "Add from
+    list" and tick the holidays your company gives. A date that
+    differs can be changed first.
 
 Next: run your first payroll. See "EVERY MONTH" below.
+
+
+---------------------------------------------------------------
+EVERY DAY: ATTENDANCE (admin and HR)
+---------------------------------------------------------------
+
+Only if you turned it on in step 7.  Menu: Attendance
+
+  - "One day" shows who is present, on leave, absent or not in yet.
+    "Whole month" shows everyone's month. Both export to Excel.
+  - Someone on leave: click "Enter leave".
+  - Someone forgot to check in: click the pencil next to their name.
+    The app keeps the name of whoever made the change.
 
 
 ---------------------------------------------------------------
@@ -96,6 +139,8 @@ Menu: Payroll
   2. Click "Unpaid leave" and enter the days, if anyone had some.
      People who joined or left in the month are already paid for
      their days only.
+     If you use attendance, click "Fill in from attendance", check
+     the days, then save. Nothing is taken off before you save.
 
   3. Click "Bonuses and deductions" for one-off items: bonus,
      overtime, advances, fines or reimbursements.
@@ -126,10 +171,15 @@ B. HR
 
   1. Sign in with the email and first password your admin gave you.
   2. Choose your own password when the app asks.
-  3. You can manage departments, employees and salaries (steps 2 to
-     5 above), and prepare the payroll each month.
+  3. You can manage departments, employees, salaries and attendance
+     (steps 2 to 5 above), and prepare the payroll each month.
+     Your admin may have changed what HR can do.
   4. When the draft is ready, ask an admin to confirm it.
-     HR can't confirm or reopen a payroll.
+     HR can't confirm or reopen a payroll, unless your admin allows
+     it under Roles.
+  5. If you are an employee too, your own payslips and attendance are
+     under "My payslips" and "My attendance". Only an admin can
+     change your salary, record, unpaid leave or attendance.
 
 
 ---------------------------------------------------------------
@@ -143,6 +193,9 @@ C. EMPLOYEE
      worked out, or download it as a PDF.
   4. No payslip yet? It appears once your company confirms that
      month's payroll.
+  5. If your company uses attendance, click "Check in" on the
+     Dashboard when you start and "Check out" when you leave.
+     "My attendance" shows your month. If a day is wrong, ask HR.
 
 
 ---------------------------------------------------------------
@@ -172,5 +225,6 @@ How do I change someone's salary?
   starts on.
 
 Where are clients, projects, domains and VMs?
-  In the menu under "Business". Only company admins see them.
+  In the menu under "Business". Admins see them, and people
+  whose role allows it.
   The dashboard warns you before a domain or VM needs renewing.

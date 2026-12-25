@@ -29,5 +29,5 @@ export function RequirePermission() {
   const can = useCan();
   const { pathname } = useLocation();
   const needed = Object.entries(ROUTE_PERMISSIONS).find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[1];
-  return !needed || can(needed) ? <Outlet /> : <ForbiddenPage />;
+  return !needed || can(...needed) ? <Outlet /> : <ForbiddenPage />;
 }

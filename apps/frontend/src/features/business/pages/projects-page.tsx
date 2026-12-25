@@ -9,6 +9,7 @@ import { ResourcePage } from "../components/resource-page";
 import { PROJECT_STATUSES, statusOf } from "../constants/business-options";
 import { useProjects } from "../hooks/use-business";
 import type { Project } from "../schemas/business.schemas";
+import { projectDue, RENEWAL_NOTICE_DAYS } from "../service/renewals";
 
 const COLUMNS: ColumnDef<Project>[] = [
   { accessorKey: "name", header: "Project", cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
@@ -40,6 +41,10 @@ const EXCEL_COLUMNS: ExcelColumn<Project>[] = [
   { header: "Notes", value: (p) => p.notes, width: 40 },
 ];
 
+const DUE_OPTIONS = [
+  { value: "overdue", label: "Overdue" },
+  { value: "soon", label: `Due within ${RENEWAL_NOTICE_DAYS} days` },
+];
 const inUse = (p: Project) => (p.domainCount + p.vmCount > 0 ? "in use" : null);
 
 export default function ProjectsPage() {
@@ -58,6 +63,7 @@ export default function ProjectsPage() {
       filters={[
         { param: "status", label: "Status", allLabel: "All statuses", options: PROJECT_STATUSES, matches: (p, v) => p.status === v },
         { param: "client", label: "Client", allLabel: "All clients", options: clients, matches: (p, v) => p.client?.id === v },
+        { param: "due", label: "Due date", allLabel: "Any due date", options: DUE_OPTIONS, matches: (p, v) => projectDue(p) === v },
       ]}
       inUse={inUse}
       renderForm={(project, onClose) => <ProjectForm project={project} onClose={onClose} />}

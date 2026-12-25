@@ -12,6 +12,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
 import { formatDate, formatRupees } from "@/shared/utils/format";
 import { formatPeriod } from "@/shared/utils/period";
+import { AttendanceNotice } from "../components/attendance-notice";
 import { AdjustmentsSheet } from "../components/adjustments-sheet";
 import { PayBreakdown } from "../components/pay-breakdown";
 import { PayrollLinesTable } from "../components/payroll-lines-table";
@@ -31,14 +32,15 @@ export default function PayrollPage() {
   const remove = useDeletePayroll();
   const confirm = useConfirmPayroll();
   const recalculate = useRecalculatePayroll();
-  const canConfirm = useCan()("payroll.confirm");
+  const can = useCan();
+  const [canPrepare, canConfirm] = [can("payroll.prepare"), can("payroll.confirm")];
 
   const summary = runs?.find((run) => run.id === params.get("run")) ?? runs?.[0];
   const detail = usePayrollRun(summary?.id);
   const issues = detail.data?.lines.filter(lineIssue).length ?? 0;
   const showRun = (id: string) => setParams({ run: id }, { replace: true });
 
-  const runButton = (
+  const runButton = canPrepare && (
     <Button size="sm" onClick={() => setDialog("run")}>
       <Play />
       Run payroll
@@ -91,7 +93,7 @@ export default function PayrollPage() {
                 ? `Since ${formatDate(summary.lockedAt)}. Employees can see their payslips.`
                 : canConfirm
                   ? "Confirm it when it's final, so employees can see their payslips."
-                  : "Employees see their payslips once an admin confirms it."}
+                  : "Employees see their payslips once it is confirmed."}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {summary.status === "locked" ? (
@@ -103,22 +105,26 @@ export default function PayrollPage() {
                 )
               ) : (
                 <>
-                  <Button variant="ghost" size="sm" onClick={() => setDialog("delete")}>
-                    <Trash2 />
-                    Delete run
-                  </Button>
-                  <Button variant="ghost" size="sm" loading={recalculate.isPending} onClick={() => recalculate.mutate(summary.id)}>
-                    <RefreshCw />
-                    Recalculate
-                  </Button>
-                  <Button variant="outline" size="sm" disabled={!detail.data} onClick={() => setDialog("leave")}>
-                    <CalendarMinus />
-                    Unpaid leave
-                  </Button>
-                  <Button variant="outline" size="sm" disabled={!detail.data} onClick={() => setDialog("adjustments")}>
-                    <Gift />
-                    Bonuses and deductions
-                  </Button>
+                  {canPrepare && (
+                    <>
+                      <Button variant="ghost" size="sm" onClick={() => setDialog("delete")}>
+                        <Trash2 />
+                        Delete run
+                      </Button>
+                      <Button variant="ghost" size="sm" loading={recalculate.isPending} onClick={() => recalculate.mutate(summary.id)}>
+                        <RefreshCw />
+                        Recalculate
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={!detail.data} onClick={() => setDialog("leave")}>
+                        <CalendarMinus />
+                        Unpaid leave
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={!detail.data} onClick={() => setDialog("adjustments")}>
+                        <Gift />
+                        Bonuses and deductions
+                      </Button>
+                    </>
+                  )}
                   {canConfirm && (
                     <Button variant="success" size="sm" disabled={!detail.data} onClick={() => setDialog("confirm")}>
                       <CircleCheck />
@@ -130,7 +136,10 @@ export default function PayrollPage() {
             </div>
           </div>
 
-          {summary.status !== "locked" && <LeftOutNotice />}
+          {summary.status !== "locked" && can("employees.view") && <LeftOutNotice />}
+          {summary.status !== "locked" && canPrepare && detail.data && (
+            <AttendanceNotice run={detail.data} onReview={() => setDialog("leave")} />
+          )}
           <RunStats run={summary} previous={runs[runs.indexOf(summary) + 1]} />
           <div className="grid gap-4 lg:grid-cols-3">
             <PayrollTrend runs={runs} className="lg:col-span-2" />
@@ -191,24 +200,28 @@ function RunStats({ run, previous }: { run: PayrollRun; previous: PayrollRun | u
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
         label="Gross pay"
+        color="gross"
         icon={Banknote}
         value={formatRupees(run.totalGrossRupees)}
         change={change(run.totalGrossRupees, previous?.totalGrossRupees)}
       />
       <StatCard
         label="Deductions"
+        color="deductions"
         icon={ReceiptIndianRupee}
         value={formatRupees(run.totalDeductionsRupees)}
         change={change(run.totalDeductionsRupees, previous?.totalDeductionsRupees)}
       />
       <StatCard
         label="Net pay"
+        color="net"
         icon={Wallet}
         value={formatRupees(run.totalNetRupees)}
         change={change(run.totalNetRupees, previous?.totalNetRupees)}
       />
       <StatCard
         label="Employees paid"
+        color="people"
         icon={Users}
         value={run.employeeCount}
         change={change(run.employeeCount, previous?.employeeCount)}

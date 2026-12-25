@@ -110,7 +110,7 @@ export function createGoogleOAuthHandlers(env: Env, db: DbClient, authService: A
       const user = await withBypassRls(db, async (tx) =>
         tx.user.findFirst({
           where: { email },
-          select: { id: true, companyId: true, role: true, status: true, mfaEnabled: true },
+          select: { id: true, companyId: true, status: true, mfaEnabled: true },
         }),
       );
 
@@ -130,7 +130,7 @@ export function createGoogleOAuthHandlers(env: Env, db: DbClient, authService: A
         return;
       }
 
-      const { accessToken, refreshToken } = await authService.issueTokens(user.companyId, user.id, user.role);
+      const { accessToken, refreshToken } = await authService.issueTokens(user.companyId, user.id);
       setAuthCookies(env, res, accessToken, refreshToken);
       redirect(res, "/");
     } catch (err) {

@@ -1,7 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { departmentKeys } from "@/features/departments";
-import { salaryKeys } from "@/features/salary-structure";
 import type { EmployeeQuery } from "../api/employees.api";
 import { employeeKeys } from "../queries/employees.keys";
 import { employeesService } from "../service/employees.service";
@@ -13,8 +11,11 @@ export const useEmployees = (query: EmployeeQuery) =>
     placeholderData: keepPreviousData,
   });
 
-export const useAllEmployees = () =>
-  useQuery({ queryKey: employeeKeys.everyone, queryFn: employeesService.listAll });
+export const useAllEmployees = (enabled = true) =>
+  useQuery({ queryKey: employeeKeys.everyone, queryFn: employeesService.listAll, enabled });
+
+/** Names only, for dropdowns. Also for people who may not open employees. */
+export const useEmployeeNames = () => useQuery({ queryKey: employeeKeys.names, queryFn: employeesService.names });
 
 export const useEmployee = (id: string) =>
   useQuery({ queryKey: employeeKeys.detail(id), queryFn: () => employeesService.get(id) });
@@ -34,11 +35,8 @@ export function useCreateEmployee() {
       } else {
         toast.success(`${employee.name} added as ${employee.employeeCode}`);
       }
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: employeeKeys.all }),
-        queryClient.invalidateQueries({ queryKey: salaryKeys.all }),
-        queryClient.invalidateQueries({ queryKey: departmentKeys.all }),
-      ]);
+      // They show in counts, attendance and portal users too, and can be the person signed in.
+      return queryClient.invalidateQueries();
     },
   });
 }
@@ -50,12 +48,8 @@ export function useUpdateEmployee() {
     meta: { silent: true },
     onSuccess: () => {
       toast.success("Changes saved");
-      // Salaries and department counts show employee details too.
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: employeeKeys.all }),
-        queryClient.invalidateQueries({ queryKey: salaryKeys.all }),
-        queryClient.invalidateQueries({ queryKey: departmentKeys.all }),
-      ]);
+      // Salaries, counts and attendance show employee details too.
+      return queryClient.invalidateQueries();
     },
   });
 }

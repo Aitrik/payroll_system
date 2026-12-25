@@ -1,6 +1,8 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo } from "react";
+import { useCan } from "@/features/auth";
 import { DataTable } from "@/shared/components/data-table";
+import { EditMenu } from "@/shared/components/edit-menu";
 import { EmptyState } from "@/shared/components/states";
 import { StatusBadge } from "@/shared/components/status-badge";
 import type { ExcelColumn } from "@/shared/utils/excel";
@@ -8,7 +10,6 @@ import { CALCULATION_LABELS } from "../constants/calculation-types";
 import { useSalaryComponents } from "../hooks/use-salary";
 import type { SalaryComponent } from "../schemas/salary.schemas";
 import { compareValues, describeValue } from "../service/salary.service";
-import { EditMenu } from "./edit-menu";
 
 const EXCEL_COLUMNS: ExcelColumn<SalaryComponent>[] = [
   { header: "Component", value: (c) => c.name, width: 24 },
@@ -25,6 +26,7 @@ interface ComponentsTableProps {
 
 export function ComponentsTable({ onEdit, onDelete }: ComponentsTableProps) {
   const { data, error, refetch } = useSalaryComponents();
+  const canManage = useCan()("salaries.manage");
   const columns = useMemo<ColumnDef<SalaryComponent, string>[]>(
     () => [
       { accessorKey: "name", header: "Component", cell: (c) => <span className="font-medium">{c.getValue()}</span> },
@@ -47,7 +49,7 @@ export function ComponentsTable({ onEdit, onDelete }: ComponentsTableProps) {
         sortDescFirst: false,
         meta: { numeric: true },
       },
-      {
+      ...(!canManage ? [] : [{
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
         meta: { className: "w-12" },
@@ -59,9 +61,9 @@ export function ComponentsTable({ onEdit, onDelete }: ComponentsTableProps) {
             onDelete={() => onDelete(row.original)}
           />
         ),
-      },
+      } satisfies ColumnDef<SalaryComponent, string>]),
     ],
-    [onEdit, onDelete],
+    [canManage, onEdit, onDelete],
   );
   return (
     <DataTable
@@ -71,7 +73,7 @@ export function ComponentsTable({ onEdit, onDelete }: ComponentsTableProps) {
       error={error}
       onRetry={refetch}
       getRowId={(row) => row.id}
-      onRowClick={onEdit}
+      onRowClick={canManage ? onEdit : undefined}
       excel={{ fileName: "Salary components", columns: EXCEL_COLUMNS }}
       empty={
         <EmptyState

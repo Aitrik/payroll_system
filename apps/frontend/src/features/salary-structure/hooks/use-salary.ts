@@ -1,24 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
+import { useCan } from "@/features/auth";
 import { salaryKeys } from "../queries/salary.keys";
 import { currentSalaries, salaryService } from "../service/salary.service";
 
 export const useSalaryComponents = () =>
   useQuery({ queryKey: salaryKeys.components, queryFn: salaryService.listComponents });
 
-export const useSalaryStructures = () =>
-  useQuery({ queryKey: salaryKeys.structures, queryFn: salaryService.listStructures });
+export const useSalaryStructures = (enabled = true) =>
+  useQuery({ queryKey: salaryKeys.structures, queryFn: salaryService.listStructures, enabled });
 
-export const useSalaryAssignments = () =>
-  useQuery({ queryKey: salaryKeys.assignments, queryFn: salaryService.listAssignments });
+export const useSalaryAssignments = (enabled = true) =>
+  useQuery({ queryKey: salaryKeys.assignments, queryFn: salaryService.listAssignments, enabled });
 
 export const useEmployeeOptions = (enabled = true) =>
   useQuery({ queryKey: salaryKeys.employeeOptions, queryFn: salaryService.listEmployeeOptions, enabled });
 
-/** Every employee's salary as of today, by employee ID. */
+/** Every employee's salary as of today, by employee ID. Not loaded for people who may not see salaries. */
 export function useCurrentSalaries() {
-  const { data: assignments, error, refetch } = useSalaryAssignments();
+  const { data: assignments, error, refetch } = useSalaryAssignments(useCan()("salaries.view"));
   const data = useMemo(() => assignments && currentSalaries(assignments), [assignments]);
   return { data, error: data ? null : error, refetch };
 }

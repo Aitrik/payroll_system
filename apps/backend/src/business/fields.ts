@@ -3,6 +3,8 @@ import { z } from "zod";
 import { NotFoundError } from "../common/errors/app-error.js";
 import { toPaise } from "../common/format.js";
 
+export const BUSINESS_ACCESS = { view: ["business.view"], manage: "business.manage" } as const;
+
 // Fields shared by clients, projects, domains and VMs. A form sends every field; empty ones become null.
 
 export const requiredName = z.string().trim().min(1).max(200);

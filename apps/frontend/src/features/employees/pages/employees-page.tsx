@@ -3,6 +3,7 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ROUTES } from "@/config/routes";
+import { useCan } from "@/features/auth";
 import { DepartmentFilter } from "@/features/departments";
 import { AssignSalaryDialog, describeSalary, useCurrentSalaries } from "@/features/salary-structure";
 import { ApiError } from "@/shared/api";
@@ -29,6 +30,8 @@ import { employeesService } from "../service/employees.service";
 
 export default function EmployeesPage() {
   const navigate = useNavigate();
+  const can = useCan();
+  const [canManage, seesSalaries, setsSalaries] = [can("employees.manage"), can("salaries.view"), can("salaries.manage")];
   const [table, setTable] = useState<ServerTableState>({ page: 1, pageSize: 10, sort: { field: "employeeCode", order: "asc" } });
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -51,22 +54,8 @@ export default function EmployeesPage() {
   const { data: salaries, error: salariesError } = useCurrentSalaries();
   const filtered = !!(appliedSearch || status || department);
 
-  const columns = useMemo<ColumnDef<Employee, string>[]>(
-    () => [
-      {
-        id: "name",
-        accessorKey: "name",
-        header: "Employee",
-        cell: ({ row }) => (
-          <Link to={ROUTES.employee(row.original.id)} className="focus-visible:ring-ring rounded outline-none focus-visible:ring-2">
-            <Person name={row.original.name} detail={row.original.designation} />
-          </Link>
-        ),
-      },
-      { accessorKey: "employeeCode", header: "Code" },
-      { accessorKey: "department", header: "Department", cell: (c) => c.getValue() || "—" },
-      { accessorKey: "dateOfJoining", header: "Joined", cell: (c) => formatDate(c.getValue()) },
-      { accessorKey: "status", header: "Status", cell: ({ row }) => <EmployeeStatusBadge status={row.original.status} /> },
+  const columns = useMemo<ColumnDef<Employee, string>[]>(() => {
+    const salaryColumns: ColumnDef<Employee, string>[] = [
       {
         id: "pf",
         accessorFn: () => "", // The backend sorts this and the salary.
@@ -86,6 +75,23 @@ export default function EmployeesPage() {
           return salary ? describeSalary(salary.assignment) : "—";
         },
       },
+    ];
+    return [
+      {
+        id: "name",
+        accessorKey: "name",
+        header: "Employee",
+        cell: ({ row }) => (
+          <Link to={ROUTES.employee(row.original.id)} className="focus-visible:ring-ring rounded outline-none focus-visible:ring-2">
+            <Person name={row.original.name} detail={row.original.designation} />
+          </Link>
+        ),
+      },
+      { accessorKey: "employeeCode", header: "Code" },
+      { accessorKey: "department", header: "Department", cell: (c) => c.getValue() || "—" },
+      { accessorKey: "dateOfJoining", header: "Joined", cell: (c) => formatDate(c.getValue()) },
+      { accessorKey: "status", header: "Status", cell: ({ row }) => <EmployeeStatusBadge status={row.original.status} /> },
+      ...(seesSalaries ? salaryColumns : []),
       {
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
@@ -102,15 +108,14 @@ export default function EmployeesPage() {
               <DropdownMenuItem asChild>
                 <Link to={ROUTES.employee(row.original.id)}>View profile</Link>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setEditing(row.original)}>Edit details</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setSettingSalary(row.original)}>Set salary</DropdownMenuItem>
+              {canManage && <DropdownMenuItem onSelect={() => setEditing(row.original)}>Edit details</DropdownMenuItem>}
+              {setsSalaries && <DropdownMenuItem onSelect={() => setSettingSalary(row.original)}>Set salary</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         ),
       },
-    ],
-    [salaries, salariesError],
-  );
+    ];
+  }, [salaries, salariesError, canManage, seesSalaries, setsSalaries]);
 
   const excelColumns = useMemo<ExcelColumn<Employee>[]>(() => {
     const salaryOf = (e: Employee) => salaries?.get(e.id);
@@ -119,15 +124,18 @@ export default function EmployeesPage() {
       { header: "Name", value: (e) => e.name, width: 26 },
       { header: "Department", value: (e) => e.department },
       { header: "Designation", value: (e) => e.designation, width: 22 },
+      { header: "Work location", value: (e) => e.workLocation, width: 22 },
       { header: "Employment type", value: (e) => labelOf(EMPLOYMENT_TYPES, e.employmentType) },
       { header: "Joined", value: (e) => e.dateOfJoining, type: "date" },
       { header: "Status", value: (e) => labelOf(EMPLOYEE_STATUSES, e.status) },
+      ...(!seesSalaries ? [] : ([
       { header: "PF", value: (e) => (salaryOf(e) ? (salaryOf(e)?.hasPf ? "PF" : "No PF") : "No salary set") },
       { header: "Paid by", value: (e) => salaryOf(e)?.assignment.structureName, width: 22 },
       { header: "Yearly CTC (₹)", value: (e) => salaryOf(e)?.assignment.annualCtcRupees || null, type: "rupees", width: 18 },
       { header: "Monthly Basic, if Basic only (₹)", value: (e) => salaryOf(e)?.assignment.monthlyBasicRupees, type: "rupees" },
+      ] satisfies ExcelColumn<Employee>[])),
     ];
-  }, [salaries]);
+  }, [salaries, seesSalaries]);
 
   const backToFirstPage = () => setTable((t) => ({ ...t, page: 1 }));
 
@@ -136,10 +144,12 @@ export default function EmployeesPage() {
       title="Employees"
       description="Everyone on your payroll, with and without PF."
       actions={
-        <Button size="sm" onClick={() => setAdding(true)}>
-          <Plus />
-          Add employee
-        </Button>
+        canManage && (
+          <Button size="sm" onClick={() => setAdding(true)}>
+            <Plus />
+            Add employee
+          </Button>
+        )
       }
     >
       {salariesError && <FormError error="Salary details couldn't be loaded, so PF isn't shown. Reload the page to try again." />}
@@ -157,7 +167,7 @@ export default function EmployeesPage() {
           columns: excelColumns,
           loadRows: async () => {
             // Without this, everyone would be exported as having no salary.
-            if (!salaries) throw new ApiError(0, "NOT_LOADED", "Salaries haven't loaded yet. Try again in a moment.");
+            if (seesSalaries && !salaries) throw new ApiError(0, "NOT_LOADED", "Salaries haven't loaded yet. Try again in a moment.");
             return employeesService.listMatching(query);
           },
         }}

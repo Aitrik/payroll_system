@@ -59,7 +59,7 @@ export function describeSalary({ monthlyBasicRupees, annualCtcRupees }: SalaryAs
 /** Starting values of `SalaryFields`, from the person's current salary or, failing that, their employee record. */
 export function salaryDefaults(
   current: SalaryAssignment | undefined,
-  record?: { annualCtcRupees: number; basicSalaryRupees: number },
+  record?: { annualCtcRupees: number | null; basicSalaryRupees: number | null },
   defaultStructureId = "",
 ): SalaryInput {
   const basic = current ? current.monthlyBasicRupees : record?.basicSalaryRupees;

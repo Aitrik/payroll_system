@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { currentCompanyId, currentUser } from "../common/context/request-context.js";
+import { currentCompanyId, currentUser, refuseOwn } from "../common/context/request-context.js";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
 import { NotFoundError, ValidationError } from "../common/errors/app-error.js";
@@ -45,14 +45,15 @@ export class DeductionSettingsRepository {
 
   getTax(companyId: bigint, employeePublicId: string, financialYear: string) {
     return withTenant(this.db, companyId, async (tx) => {
-      const employeeId = await this.employeeId(tx, companyId, employeePublicId);
+      const { id: employeeId } = await this.requireEmployee(tx, companyId, employeePublicId);
       return tx.employeeTaxDetails.findFirst({ where: { companyId, employeeId, financialYear } });
     });
   }
 
   saveTax(companyId: bigint, actorId: bigint, employeePublicId: string, financialYear: string, tax: z.output<typeof taxSchema>) {
     return withTenant(this.db, companyId, async (tx) => {
-      const employeeId = await this.employeeId(tx, companyId, employeePublicId);
+      const { id: employeeId, userId } = await this.requireEmployee(tx, companyId, employeePublicId);
+      refuseOwn(userId, "income tax details");
       const key = { companyId, employeeId, financialYear };
       const data = {
         method: tax.method,
@@ -67,10 +68,10 @@ export class DeductionSettingsRepository {
     });
   }
 
-  private async employeeId(tx: Prisma.TransactionClient, companyId: bigint, publicId: string) {
-    const employee = await tx.employee.findFirst({ where: { publicId, companyId }, select: { id: true } });
+  private async requireEmployee(tx: Prisma.TransactionClient, companyId: bigint, publicId: string) {
+    const employee = await tx.employee.findFirst({ where: { publicId, companyId }, select: { id: true, userId: true } });
     if (!employee) throw new NotFoundError("Employee not found");
-    return employee.id;
+    return employee;
   }
 }
 

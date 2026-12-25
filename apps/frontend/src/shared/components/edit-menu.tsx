@@ -1,16 +1,18 @@
 import { MoreHorizontal } from "lucide-react";
-import { Button } from "@/shared/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/components/ui/dropdown-menu";
+import { Button } from "./ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 interface EditMenuProps {
   name: string;
   /** Why it can't be deleted, such as "has employees". */
-  inUse?: string;
+  inUse?: string | null;
+  editLabel?: string;
   onEdit: () => void;
   onDelete: () => void;
 }
 
-export function EditMenu({ name, inUse, onEdit, onDelete }: EditMenuProps) {
+/** The "…" menu at the end of a row, with Edit and Delete. */
+export function EditMenu({ name, inUse, editLabel = "Edit", onEdit, onDelete }: EditMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -19,7 +21,7 @@ export function EditMenu({ name, inUse, onEdit, onDelete }: EditMenuProps) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onEdit}>{editLabel}</DropdownMenuItem>
         <DropdownMenuItem disabled={!!inUse} onSelect={onDelete}>
           {inUse ? `Delete (${inUse})` : "Delete"}
         </DropdownMenuItem>

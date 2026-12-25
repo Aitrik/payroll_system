@@ -1,4 +1,5 @@
 import type { SalaryCalculationType, Prisma, SalaryComponentType } from "@prisma/client";
+import { refuseOwn } from "../common/context/request-context.js";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../common/errors/app-error.js";
@@ -257,8 +258,9 @@ export class SalaryStructureRepository {
 
   async assignSalary(opts: AssignSalaryOptions) {
     return withTenant(this.db, opts.companyId, async (tx) => {
-      const employee = await tx.employee.findFirst({ where: { publicId: opts.employeePublicId, companyId: opts.companyId }, select: { id: true } });
+      const employee = await tx.employee.findFirst({ where: { publicId: opts.employeePublicId, companyId: opts.companyId }, select: { id: true, userId: true } });
       if (!employee) throw new NotFoundError("Employee not found");
+      refuseOwn(employee.userId, "salary");
       if ("salaryStructureId" in opts.salary) {
         const { salaryStructureId: id } = opts.salary;
         const structure = await tx.salaryStructure.findFirst({ where: { id, companyId: opts.companyId, isActive: true }, select: { id: true } });

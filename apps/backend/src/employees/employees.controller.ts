@@ -1,21 +1,22 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { currentCompanyId, currentUser } from "../common/context/request-context.js";
-import { NotFoundError, ValidationError } from "../common/errors/app-error.js";
+import { can, currentCompanyId, currentUser } from "../common/context/request-context.js";
+import { ForbiddenError, NotFoundError, ValidationError } from "../common/errors/app-error.js";
 import { toIsoDate, toPaise, toRupees } from "../common/format.js";
-import { publicIdParam, pageQuery, textQuery } from "../common/http/request.js";
-import { isProfessionalTaxState, NO_PROFESSIONAL_TAX } from "../payroll/deductions/professional-tax.js";
+import { idSchema, publicIdParam, pageQuery, textQuery } from "../common/http/request.js";
 import { loginActiveSchema, serializeLogin, type LoginChange, type LoginsRepository } from "../users/logins.js";
+import { typedEmployeeCode } from "./employee-code.js";
 import type { EmployeeRecord, EmployeesRepository } from "./employees.repository.js";
+import { maskPrivate } from "./private-fields.js";
 
 const statusSchema = z.enum(["active", "probation", "on_leave", "terminated"]);
 
 /** Lists show these with dots. Such a value must never replace the real one. */
 const identityNumber = z.string().max(50).refine((v) => !v.includes("•"), "Enter the full number").optional();
 
-const createEmployeeSchema = z.object({
-  workEmail: z.string().email(),
-  password: z.string().min(8),
+const employeeSchema = z.object({
+  /** Empty means the next one when adding, and no change when editing. */
+  employeeCode: z.union([z.literal("").transform(() => undefined), typedEmployeeCode]).optional(),
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   dateOfBirth: z.string().optional(),
@@ -33,8 +34,8 @@ const createEmployeeSchema = z.object({
   /** The last working day. Pay stops after it. */
   dateOfLeaving: z.union([z.literal(""), z.string().date()]).optional(),
   status: statusSchema.default("active"),
-  /** For professional tax. Empty means the company's state. */
-  workState: z.string().refine((s) => s === "" || s === NO_PROFESSIONAL_TAX || isProfessionalTaxState(s), "Unknown state").optional(),
+  /** These two, like the department, must be names from the company's lists. */
+  workLocation: z.string().optional(),
   basicSalaryRupees: z.number().int().nonnegative().default(0),
   annualCtcRupees: z.number().int().nonnegative().default(0),
   panNumber: identityNumber,
@@ -43,8 +44,16 @@ const createEmployeeSchema = z.object({
   ifscCode: z.string().optional(),
   bankName: z.string().optional(),
 });
+/** They get a new login, or keep the one they already have as HR or an admin. */
+const loginSchema = z.union([
+  z.object({ loginId: idSchema }),
+  z.object({ workEmail: z.string().email(), password: z.string().min(8) }),
+]);
 
-function serializeEmployee(e: EmployeeRecord) {
+/** What someone's role doesn't let them see is left out here, not only on the page. */
+function serializeEmployee(record: EmployeeRecord) {
+  const e = can("employees.manage") ? record : maskPrivate(record);
+  const salary = can("salaries.view");
   return {
     id: e.publicId,
     employeeCode: e.employeeCode,
@@ -57,7 +66,7 @@ function serializeEmployee(e: EmployeeRecord) {
     dateOfJoining: toIsoDate(e.dateOfJoining),
     dateOfLeaving: e.dateOfLeaving && toIsoDate(e.dateOfLeaving),
     status: e.status,
-    workState: e.workState,
+    workLocation: e.workLocation,
     phone: e.phone,
     personalEmail: e.personalEmail,
     gender: e.gender,
@@ -66,8 +75,8 @@ function serializeEmployee(e: EmployeeRecord) {
     city: e.city,
     state: e.state,
     pincode: e.pincode,
-    basicSalaryRupees: toRupees(e.basicSalaryPaise),
-    annualCtcRupees: toRupees(e.annualCtcPaise),
+    basicSalaryRupees: salary ? toRupees(e.basicSalaryPaise) : null,
+    annualCtcRupees: salary ? toRupees(e.annualCtcPaise) : null,
     panNumber: e.panNumber,
     pfNumber: e.pfNumber,
     esiNumber: e.esiNumber,
@@ -83,10 +92,14 @@ function assertDates({ dateOfJoining, dateOfLeaving }: { dateOfJoining?: string;
   }
 }
 
-type EmployeeInput = z.output<ReturnType<typeof createEmployeeSchema.partial>>;
+function assertMaySetSalary({ basicSalaryRupees, annualCtcRupees }: { basicSalaryRupees?: number; annualCtcRupees?: number }) {
+  if ((basicSalaryRupees || annualCtcRupees) && !can("salaries.manage")) throw new ForbiddenError("Your role doesn't allow setting salaries");
+}
+
+type EmployeeInput = z.output<ReturnType<typeof employeeSchema.partial>>;
 
 /** Turns a request into columns. Fields left out stay out; an emptied optional field becomes null. */
-function toColumns({ dateOfBirth, dateOfJoining, dateOfLeaving, basicSalaryRupees, annualCtcRupees, workEmail: _, password: __, ...rest }: EmployeeInput) {
+function toColumns({ dateOfBirth, dateOfJoining, dateOfLeaving, basicSalaryRupees, annualCtcRupees, ...rest }: EmployeeInput) {
   const columns = Object.fromEntries(
     Object.entries(rest).filter(([, value]) => value !== undefined).map(([key, value]) => [key, value || null]),
   ) as { [K in keyof typeof rest]: Exclude<(typeof rest)[K], ""> };
@@ -106,17 +119,28 @@ export class EmployeesController {
     private readonly logins: LoginsRepository,
   ) {}
 
+  names = async (_req: Request, res: Response): Promise<void> => {
+    const employees = await this.repo.names(currentCompanyId());
+    res.json({ data: employees.map((e) => ({ id: e.publicId, name: `${e.firstName} ${e.lastName}`.trim(), employeeCode: e.employeeCode, status: e.status })) });
+  };
+
   list = async (req: Request, res: Response): Promise<void> => {
     const companyId = currentCompanyId();
     const { employees, total } = await this.repo.list({
       companyId,
-      ...pageQuery(req, "employeeCode"),
+      ...this.pageQuery(req),
       search: textQuery(req, "search"),
       department: textQuery(req, "department"),
       status: statusSchema.optional().catch(undefined).parse(req.query.status),
     });
     res.json({ data: employees.map(serializeEmployee), total });
   };
+
+  /** The order would give salaries away to people who can't see them. */
+  private pageQuery(req: Request) {
+    const page = pageQuery(req, "employeeCode");
+    return ["salary", "pf"].includes(page.sortField) && !can("salaries.view") ? { ...page, sortField: "employeeCode" } : page;
+  }
 
   getOne = async (req: Request, res: Response): Promise<void> => {
     const companyId = currentCompanyId();
@@ -147,19 +171,22 @@ export class EmployeesController {
   private async employeeLogin(req: Request): Promise<LoginChange> {
     const { companyId, userId: actorId } = currentUser();
     const userId = await this.repo.loginIdOf(companyId, publicIdParam(req, "Employee"));
-    return { companyId, actorId, userId, onlyRole: "employee" };
+    return { companyId, actorId, userId };
   }
 
   create = async (req: Request, res: Response): Promise<void> => {
     const { companyId, userId } = currentUser();
-    const body = createEmployeeSchema.parse(req.body);
+    const { employeeCode, ...body } = employeeSchema.parse(req.body);
+    const login = loginSchema.parse(req.body);
     assertDates(body);
+    assertMaySetSalary(body);
+    if ("loginId" in login && !can("access.manage")) throw new ForbiddenError("Only a company admin can use an existing login");
 
     const employee = await this.repo.create({
       companyId,
       createdBy: userId,
-      workEmail: body.workEmail,
-      password: body.password,
+      login,
+      employeeCode,
       profile: {
         ...toColumns(body),
         firstName: body.firstName,
@@ -173,8 +200,10 @@ export class EmployeesController {
   update = async (req: Request, res: Response): Promise<void> => {
     const { companyId, userId } = currentUser();
     const id = publicIdParam(req, "Employee");
-    const body = createEmployeeSchema.partial().parse(req.body);
+    const body = employeeSchema.partial().parse(req.body);
     assertDates(body);
+    // Left out by .partial() when the request doesn't mention them.
+    assertMaySetSalary(body);
 
     const employee = await this.repo.update(companyId, id, userId, toColumns(body));
     if (!employee) throw new NotFoundError("Employee not found");

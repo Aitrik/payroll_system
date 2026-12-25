@@ -15,6 +15,7 @@ export const payrollService = {
   recalculate: async (id: string) => (await payrollApi.recalculate(id)).data,
   saveUnpaidLeave: async ({ id, entries }: { id: string; entries: { lineId: string; days: number }[] }) =>
     (await payrollApi.saveUnpaidLeave(id, entries)).data,
+  suggestedLeave: async (id: string) => (await payrollApi.suggestedLeave(id)).data,
   saveAdjustments: async ({ id, ...body }: { id: string; basedOn: string; entries: AdjustmentEntry[] }) =>
     (await payrollApi.saveAdjustments(id, body)).data,
   confirm: async (id: string) => (await payrollApi.confirm(id)).data,

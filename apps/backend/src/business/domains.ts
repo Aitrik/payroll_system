@@ -1,8 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { toIsoDate, toRupees } from "../common/format.js";
-import type { Resource } from "./crud-router.js";
-import { LINKS, optionalCost, optionalDate, optionalId, optionalText, resolveLinks, serializeLinks } from "./fields.js";
+import type { Resource } from "../common/http/crud-router.js";
+import { BUSINESS_ACCESS, LINKS, optionalCost, optionalDate, optionalId, optionalText, resolveLinks, serializeLinks } from "./fields.js";
 
 const schema = z.object({
   name: z
@@ -28,6 +28,7 @@ const toColumns = ({ yearlyCostRupees, ...data }: Input) => ({ ...data, yearlyCo
 
 export const domains: Resource<Row, Input> = {
   what: "Domain",
+  access: BUSINESS_ACCESS,
   schema,
   serialize: (d) => ({
     id: d.id,

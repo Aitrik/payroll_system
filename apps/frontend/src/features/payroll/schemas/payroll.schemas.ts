@@ -72,6 +72,9 @@ export const ownPayslipSchema = z.object({ run: payslipRunSchema, line: runLineS
 export type OwnPayslip = z.infer<typeof ownPayslipSchema>;
 
 export const reopenFormSchema = z.object({ reason: z.string().trim().min(3, "Say why it needs to be reopened").max(500) });
+export const suggestedLeaveSchema = z.object({
+  data: z.object({ from: z.string(), to: z.string(), entries: z.array(z.object({ lineId: z.string(), days: z.number() })) }).nullable(),
+});
 export const unpaidLeaveFormSchema = z.object({
   days: z.record(
     z

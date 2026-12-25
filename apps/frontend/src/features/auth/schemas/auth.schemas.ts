@@ -5,7 +5,9 @@ export const userSchema = z.object({
   email: z.string(),
   firstName: z.string(),
   lastName: z.string(),
-  role: z.string(),
+  roleName: z.string(),
+  /** What their role allows. The names are in the shared package. */
+  permissions: z.array(z.string()),
   companyId: z.string(),
   companyName: z.string(),
   /** A small PNG as a data URL. */

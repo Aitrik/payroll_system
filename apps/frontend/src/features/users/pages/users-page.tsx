@@ -1,9 +1,12 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { ROLE_LABELS } from "@/config/permissions";
+import { Link, useSearchParams } from "react-router";
+import { ROUTES } from "@/config/routes";
 import { useCurrentUser } from "@/features/auth";
+import { AddEmployeeSheet } from "@/features/employees";
 import { LoginDialog, type LoginAction, type LoginTarget } from "@/features/logins";
+import { ChangeRoleDialog, useRoles } from "@/features/roles";
 import { DataTable, type ServerTableState } from "@/shared/components/data-table";
 import { FilterSelect } from "@/shared/components/filter-select";
 import { Page } from "@/shared/components/page";
@@ -28,9 +31,11 @@ const STATUSES: Record<PortalUser["status"], { label: string; tone: Tone }> = {
   locked: { label: "Locked", tone: "danger" },
 };
 
-const columnsFor = (ownEmail: string, choose: (user: PortalUser, action: LoginAction) => void): ColumnDef<PortalUser, string>[] => [
+type Action = LoginAction | "role" | "employee";
+
+const columnsFor = (ownEmail: string, choose: (user: PortalUser, action: Action) => void): ColumnDef<PortalUser, string>[] => [
   { accessorKey: "name", header: "User", cell: ({ row }) => <Person name={row.original.name} detail={row.original.email} /> },
-  { accessorKey: "role", header: "Role", cell: ({ row }) => <Badge variant="outline">{ROLE_LABELS[row.original.role]}</Badge> },
+  { accessorKey: "role", header: "Role", cell: ({ row }) => <Badge variant="outline">{row.original.role.name}</Badge> },
   {
     accessorKey: "status",
     header: "Status",
@@ -39,15 +44,17 @@ const columnsFor = (ownEmail: string, choose: (user: PortalUser, action: LoginAc
       return <StatusBadge tone={status.tone}>{status.label}</StatusBadge>;
     },
   },
+  { id: "employee", accessorFn: (u) => (u.employeeId ? "Yes" : "No"), header: "Employee", enableSorting: false },
   { accessorKey: "created_at", header: "Added", cell: (c) => formatDate(c.getValue()) },
   {
     id: "actions",
     header: () => <span className="sr-only">Actions</span>,
     enableSorting: false,
     meta: { className: "w-12" },
-    cell: ({ row: { original: user } }) =>
-      // Your own password is under Settings.
-      user.email !== ownEmail && (
+    cell: ({ row: { original: user } }) => {
+      // Your own password is under Settings, and someone else has to change your role.
+      const isOwn = user.email === ownEmail;
+      return (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${user.name}`}>
@@ -55,22 +62,36 @@ const columnsFor = (ownEmail: string, choose: (user: PortalUser, action: LoginAc
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {user.status !== "inactive" && (
-              <DropdownMenuItem onSelect={() => choose(user, "reset")}>Reset password</DropdownMenuItem>
+            {user.employeeId ? (
+              <DropdownMenuItem asChild>
+                <Link to={ROUTES.employee(user.employeeId)}>View employee</Link>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onSelect={() => choose(user, "employee")}>Add as employee</DropdownMenuItem>
             )}
-            <DropdownMenuItem onSelect={() => choose(user, user.status === "inactive" ? "on" : "off")}>
-              {user.status === "inactive" ? "Turn on login" : "Turn off login"}
-            </DropdownMenuItem>
+            {!isOwn && (
+              <>
+                <DropdownMenuItem onSelect={() => choose(user, "role")}>Change role</DropdownMenuItem>
+                {user.status !== "inactive" && (
+                  <DropdownMenuItem onSelect={() => choose(user, "reset")}>Reset password</DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => choose(user, user.status === "inactive" ? "on" : "off")}>
+                  {user.status === "inactive" ? "Turn on login" : "Turn off login"}
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
-      ),
+      );
+    },
   },
 ];
 
 const EXCEL_COLUMNS: ExcelColumn<PortalUser>[] = [
   { header: "Name", value: (u) => u.name, width: 26 },
   { header: "Email", value: (u) => u.email, width: 34 },
-  { header: "Role", value: (u) => ROLE_LABELS[u.role] },
+  { header: "Role", value: (u) => u.role.name },
+  { header: "Employee", value: (u) => (u.employeeId ? "Yes" : "No") },
   { header: "Status", value: (u) => STATUSES[u.status].label },
   { header: "Added", value: (u) => u.created_at, type: "date" },
 ];
@@ -78,12 +99,20 @@ const EXCEL_COLUMNS: ExcelColumn<PortalUser>[] = [
 export default function UsersPage() {
   const [table, setTable] = useState<ServerTableState>({ page: 1, pageSize: 10, sort: { field: "name", order: "asc" } });
   const [search, setSearch] = useState("");
-  const [role, setRole] = useState("");
+  // The Roles page links here with one chosen.
+  const [params] = useSearchParams();
+  const [role, setRole] = useState(params.get("role") ?? "");
+  const { data: roles = [] } = useRoles();
   const [adding, setAdding] = useState(false);
   const [login, setLogin] = useState<{ target: LoginTarget; action: LoginAction } | null>(null);
+  const [chosen, setChosen] = useState<{ user: PortalUser; action: "role" | "employee" } | null>(null);
   const { email } = useCurrentUser();
   const columns = useMemo(
-    () => columnsFor(email, ({ id, name }, action) => setLogin({ target: { type: "user", id, name }, action })),
+    () =>
+      columnsFor(email, (user, action) => {
+        if (action === "role" || action === "employee") setChosen({ user, action });
+        else setLogin({ target: { type: "user", id: user.id, name: user.name }, action });
+      }),
     [email],
   );
   const name = useDebounce(search.trim());
@@ -134,13 +163,20 @@ export default function UsersPage() {
                 setRole(value);
                 backToFirstPage();
               }}
-              options={Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))}
+              options={roles.map((r) => ({ value: r.id, label: r.name }))}
             />
           </>
         }
         empty={<EmptyState title="No matches" description="Try another name or role." />}
       />
       {adding && <AddUserDialog onClose={() => setAdding(false)} />}
+      {chosen?.action === "employee" && <AddEmployeeSheet login={chosen.user} onClose={() => setChosen(null)} />}
+      {chosen?.action === "role" && (
+        <ChangeRoleDialog
+          user={{ id: chosen.user.id, name: chosen.user.name, roleId: chosen.user.role.id, isEmployee: !!chosen.user.employeeId }}
+          onClose={() => setChosen(null)}
+        />
+      )}
       {login && <LoginDialog {...login} onClose={() => setLogin(null)} />}
     </Page>
   );

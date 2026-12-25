@@ -8,7 +8,7 @@ Each feature has its own folder in `src/` with three files:
 
 | File | Job |
 |---|---|
-| `*.routes.ts` | Addresses, and which roles may use them (`createProtectedRouter`) |
+| `*.routes.ts` | Addresses, and which permissions they need (`createProtectedRouter`) |
 | `*.controller.ts` | Checks the request with Zod and shapes the reply |
 | `*.repository.ts` | Database queries |
 

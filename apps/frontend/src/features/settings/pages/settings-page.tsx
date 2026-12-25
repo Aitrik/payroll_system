@@ -1,4 +1,3 @@
-import { ROLE_LABELS, type Role } from "@/config/permissions";
 import { useCan, useCurrentUser } from "@/features/auth";
 import { DeductionSettingsPanel } from "@/features/deductions";
 import { DetailList } from "@/shared/components/detail-list";
@@ -30,11 +29,11 @@ export default function SettingsPage() {
               { label: "Company", value: user.companyName },
               { label: "Name", value: `${user.firstName} ${user.lastName}` },
               { label: "Email", value: user.email },
-              { label: "Role", value: ROLE_LABELS[user.role as Role] ?? user.role },
+              { label: "Role", value: user.roleName },
             ]}
           />
         </Panel>
-        {can("company.manage") && (
+        {can("settings.manage") && (
           <>
             <CompanyLogoPanel />
             <CompanyAddressPanel />
@@ -42,7 +41,7 @@ export default function SettingsPage() {
         )}
         <PasswordPanel />
         <MfaPanel />
-        {can("payroll.settings") && <DeductionSettingsPanel />}
+        {can("settings.manage") && <DeductionSettingsPanel />}
         <Panel title="Appearance">
           <SegmentedControl label="Theme" value={theme} onChange={setTheme} options={THEMES} />
         </Panel>

@@ -1,26 +1,23 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
+import { useRoles } from "@/features/roles";
 import { FormDialog } from "@/shared/components/form-dialog";
 import { PasswordField, SelectField, TextField } from "@/shared/components/form-fields";
 import { useCreateUser } from "../hooks/use-users";
 import { newUserSchema } from "../schemas/user.schemas";
 
-const ROLES = [
-  { value: "hr", label: "HR" },
-  { value: "company_admin", label: "Company admin" },
-];
-
 export function AddUserDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateUser();
+  const { data: roles = [] } = useRoles();
   const form = useForm({
     resolver: zodResolver(newUserSchema),
-    defaultValues: { firstName: "", lastName: "", email: "", password: "", role: "hr" as const },
+    defaultValues: { firstName: "", lastName: "", email: "", password: "", roleId: "" },
   });
 
   return (
     <FormDialog
       title="Add portal user"
-      description="For people who run payroll. Employees get their account when you add them under Employees."
+      description="For people who aren't on your payroll. Add everyone else under Employees: they get a login there, and you can then change their role."
       form={form}
       submitLabel="Add user"
       pending={create.isPending}
@@ -42,10 +39,11 @@ export function AddUserDialog({ onClose }: { onClose: () => void }) {
       />
       <SelectField
         control={form.control}
-        name="role"
+        name="roleId"
         label="Role"
-        options={ROLES}
-        hint="HR can manage employees and payroll. Admins can also add portal users."
+        placeholder="Choose a role"
+        options={roles.filter((r) => r.kind !== "employee").map((r) => ({ value: r.id, label: r.name }))}
+        hint="What each role can do is under Roles."
       />
     </FormDialog>
   );

@@ -4,6 +4,7 @@ import { missingLeavingDate, type Employee } from "@/features/employees";
 import type { PayrollRun } from "@/features/payroll";
 import type { CurrentSalary } from "@/features/salary-structure";
 import { currentPeriod, formatPeriod } from "@/shared/utils/period";
+import { onPayroll } from "./on-payroll";
 
 export interface AttentionItem {
   title: string;
@@ -11,18 +12,18 @@ export interface AttentionItem {
   to: string;
 }
 
-/** People payroll will pay: everyone who hasn't left. */
-export const onPayroll = (employees: Employee[]) => employees.filter((e) => e.status !== "terminated");
-
 const names = (people: { name: string }[]) =>
   people.slice(0, 3).map((p) => p.name).join(", ") + (people.length > 3 ? ` and ${people.length - 3} more` : "");
 
-export function attentionItems(
-  employees: Employee[],
-  salaries: Map<string, CurrentSalary>,
-  runs: PayrollRun[],
-  period = currentPeriod(),
-): AttentionItem[] {
+interface AttentionInput {
+  employees: Employee[];
+  /** These two are missing for people who may not see them. */
+  salaries?: Map<string, CurrentSalary>;
+  runs?: PayrollRun[];
+  editsEmployees: boolean;
+}
+
+export function attentionItems({ employees, salaries, runs, editsEmployees }: AttentionInput, period = currentPeriod()): AttentionItem[] {
   const people = onPayroll(employees);
   const items: AttentionItem[] = [];
   const add = (group: Employee[], title: string) => {
@@ -34,11 +35,13 @@ export function attentionItems(
       });
     }
   };
-  add(people.filter((e) => !salaries.has(e.id)), "no salary set");
-  add(missingLeavingDate(employees), "left with no last working day");
-  add(people.filter((e) => !e.panNumber), "no PAN");
-  add(people.filter((e) => !e.bankName || !e.ifscCode), "no bank details");
-  if (people.length > 0 && !runs.some((run) => run.period === period)) {
+  if (salaries) add(people.filter((e) => !salaries.has(e.id)), "no salary set");
+  if (editsEmployees) {
+    add(missingLeavingDate(employees), "left with no last working day");
+    add(people.filter((e) => !e.panNumber), "no PAN");
+    add(people.filter((e) => !e.bankName || !e.ifscCode), "no bank details");
+  }
+  if (people.length > 0 && runs && !runs.some((run) => run.period === period)) {
     items.push({ title: `Payroll for ${formatPeriod(period)} hasn't been run`, detail: "Run it when the month's salaries are final.", to: ROUTES.payroll });
   }
   return items;

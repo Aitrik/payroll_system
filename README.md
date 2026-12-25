@@ -8,7 +8,9 @@ Payroll, employee records and client work for Indian companies. Many companies c
 
 | Area | Features |
 |---|---|
-| **Employees** | Records, departments, joining and leaving dates, a login for each person |
+| **Employees** | Records, departments, designations, work locations, joining and leaving dates, a login for each person |
+| **Attendance** | Check in and check out, who is present today, month view, leave, holidays, corrections with the name of who made them |
+| **Roles** | Each company makes its own roles by ticking permissions; HR and admins can be employees too |
 | **Salaries** | Salary structures from a yearly CTC, or a monthly Basic only; each with or without PF |
 | **Payroll** | Monthly runs with part-month pay, unpaid leave, bonuses, overtime, advances, fines and reimbursements |
 | **Deductions** | PF, ESI, professional tax and income tax (TDS) |
@@ -20,8 +22,8 @@ Every table can be sorted and exported to Excel.
 
 ### A month's payroll
 
-1. **Run payroll** for the month. It starts as a draft that only admins and HR can see.
-2. Add unpaid leave, bonuses and one-off deductions. Each save works the draft out again. After changing a salary or a setting, click **Recalculate**.
+1. **Run payroll** for the month. It starts as a draft that employees can't see.
+2. Add unpaid leave (which can be filled in from attendance), bonuses and one-off deductions. Each save works the draft out again. After changing a salary or a setting, click **Recalculate**.
 3. An admin clicks **Confirm payroll**. The payslips become final and employees can see their own.
 4. If something is wrong, an admin can **Reopen** it with a reason, which is recorded.
 
@@ -64,8 +66,8 @@ Browser (React)
 Express API  (:4000)
    ├── Auth middleware  (checks the JWT cookie and that the login is still on → companyId + userId)
    ├── First password   (someone with a temporary password can only change it)
-   ├── Role check       (which roles may use the route)
-   ├── Route modules    (auth, company, users, departments, employees, salary-structure, payroll, business)
+   ├── Role check       (which permissions the route needs)
+   ├── Route modules    (auth, company, users, departments, employees, salary-structure, payroll, attendance, masters, roles, business)
    └── withTenant()     (switches to the payroll_app role for one company → RLS applies)
               │
               ▼
@@ -96,12 +98,35 @@ GET  /auth/google/callback  →  exchanges code → finds user by email → sets
 - Turning a login off or resetting its password ends its sessions within 15 seconds.
 - An email can belong to only one login across all companies.
 
+### Request limits
+Too many requests get `429 RATE_LIMITED` with a `Retry-After` header.
+
+| What | Limit |
+|---|---|
+| Everything from one internet address | 600 a minute |
+| Everything from one signed-in person | 300 a minute |
+| Wrong sign-ins from one address | 20 in 15 minutes (right ones don't count) |
+| Wrong passwords or two-step codes for one account | 5, then it is locked for 15 minutes |
+| New companies from one address | 10 an hour |
+| Password resets by one person | 30 in 15 minutes |
+| Running or changing payroll, for each person | 30 a minute |
+
+The first five can be changed in `apps/backend/.env` (see `.env.example`). The counts are kept in memory, which is enough for one server.
+
+> **When hosting:** set `TRUST_PROXY` to the number of proxies in front of the server, usually `1`. With `0` there, all visitors share one limit.
+
 ### Role-Based Access
+Each company has its own roles. A role is a list of permissions from `packages/shared/src/permissions.ts`, and every route asks for a permission, never for a role.
+
 | Role | Access |
 |---|---|
-| `company_admin` | Everything, including confirming payroll, deduction settings, the logo and address, portal users and client work |
-| `hr` | Departments, employees and their logins, salary structures, and preparing payroll (not confirming it) |
-| `employee` | Own payslips |
+| Company admin (built in) | Everything. Only admins create roles, give them to people and change the logins of people with more than the Employee role |
+| Employee (built in) | Own payslips and attendance |
+| HR (can be changed) | At first: departments, masters, employees and their logins, salaries, attendance, and preparing payroll (not confirming it) |
+
+- Anyone with an employee record also sees their own payslips and attendance, whatever their role.
+- Nobody except a company admin can change their own salary, record, attendance, unpaid leave or one-off pay (`refuseOwn()`).
+- A changed role counts within 15 seconds, without signing in again.
 
 ---
 
@@ -113,7 +138,7 @@ payroll_system/
 │   ├── backend/             # Express API; see apps/backend/README.md
 │   │   ├── prisma/          # Schema and migrations
 │   │   ├── src/
-│   │   │   ├── auth/  company/  users/  departments/  employees/  salary-structure/  payroll/  business/
+│   │   │   ├── auth/  company/  users/  departments/  employees/  salary-structure/  payroll/  attendance/  masters/  roles/  business/
 │   │   │   ├── common/      # Shared helpers: database, errors, sign-in, request reading
 │   │   │   └── config/      # Settings, checked at start-up
 │   │   └── test/
@@ -123,7 +148,7 @@ payroll_system/
 │           ├── config/      # Routes, menu, permissions
 │           ├── features/    # auth, employees, payroll, deductions, logins, business, settings, …
 │           └── shared/      # Reusable components, API client, helpers
-├── packages/shared/         # Sign-in rules (Zod) and types used by the backend
+├── packages/shared/         # Sign-in rules (Zod), types and the list of permissions
 ├── docker/                  # Local Postgres, if you don't use a hosted one
 └── PROJECT_LOG.md           # What is done, what is left, and decisions
 ```
@@ -206,7 +231,7 @@ With a hosted database that has a connection pooler, use the direct or session c
 
 ### 5. Build the shared package
 
-The backend imports from `@payroll/shared` — this must be built before starting the backend.
+Both apps import from `@payroll/shared`, so build it before starting them.
 
 ```bash
 npm run build -w @payroll/shared
@@ -314,6 +339,13 @@ docker logs payroll-postgres
 | POST | `/users` | Protected | Create portal user |
 | POST | `/users/:id/reset-password` | Protected | Returns a temporary password |
 | PUT | `/users/:id/active` | Protected | Turn a login off or on |
+| PUT | `/users/:id/role` | Protected | Give someone another role |
+
+### Roles (`/roles`)
+| Method | Path | Description |
+|---|---|---|
+| GET, POST | `/roles` | List or add |
+| PUT, DELETE | `/roles/:id` | Change, or delete if nobody has it. Built-in roles are refused |
 
 ### Company (`/company`)
 | Method | Path | Description |
@@ -329,11 +361,27 @@ docker logs payroll-postgres
 | PATCH | `/departments/:id` | Rename, also on its employees |
 | DELETE | `/departments/:id` | Delete, if it has no employees |
 
+### Masters (`/designations`, `/work-locations`, `/holidays`, `/leave-types`, `/setup`)
+The four lists take the same requests: `GET` and `POST` on the list, `PUT` and `DELETE` on `/:id`.
+`POST /holidays/many` adds up to 100 holidays at once and keeps the ones already there.
+`GET` and `PATCH /setup` hold the weekly days off, how employee codes look and the first day of attendance.
+
+> **Every July:** the government publishes the next year's holidays. Add the festival dates to `apps/frontend/src/features/masters/constants/indian-holidays.ts`. Without them, only holidays with a fixed date are listed for that year.
+
+### Attendance (`/attendance`)
+| Method | Path | Description |
+|---|---|---|
+| GET | `/attendance?from=&to=` | Everyone's days, up to 31 |
+| PUT | `/attendance` | Correct days or enter leave, for one or more people |
+| GET | `/attendance/me?from=&to=` | Your own days, and whether you can check in |
+| POST | `/attendance/me/check-in`, `/attendance/me/check-out` | Check in or out |
+
 ### Employees (`/employees`)
 | Method | Path | Description |
 |---|---|---|
 | GET | `/employees` | List (search, filter, sort, pages). Shows only the last 4 characters of PAN, PF and ESI numbers |
-| POST | `/employees` | Create an employee and their portal account |
+| GET | `/employees/names` | Names only, for dropdowns |
+| POST | `/employees` | Create an employee with a new login, or with an existing one (`loginId`, admin) |
 | GET | `/employees/:id` | Get one |
 | PATCH | `/employees/:id` | Update |
 | GET | `/employees/:id/login` | The employee's login |
@@ -352,7 +400,7 @@ docker logs payroll-postgres
 | GET, POST | `/assignments` | List salaries, or set an employee's salary |
 
 ### Business (`/clients`, `/projects`, `/domains`, `/vms`)
-The same four requests for each. They need the `company_admin` role.
+The same four requests for each. They need `business.view` to read and `business.manage` to change.
 
 | Method | Path | Description |
 |---|---|---|
@@ -367,15 +415,16 @@ The same four requests for each. They need the `company_admin` role.
 | GET, DELETE | `/runs/:id` | Get a run, or delete a draft |
 | POST | `/runs/:id/recalculate` | Work a draft out again with current salaries and dates |
 | PUT | `/runs/:id/unpaid-leave` | Save unpaid leave days and recalculate the draft |
+| GET | `/runs/:id/unpaid-leave/suggested` | Unpaid days according to attendance. Changes nothing |
 | PUT | `/runs/:id/adjustments` | Save bonuses and one-off deductions and recalculate the draft |
-| GET, PUT | `/settings` | ESI, professional tax and TDS for the company (PUT: admin) |
+| GET, PUT | `/settings` | ESI, professional tax and TDS for the company (PUT: `settings.manage`) |
 | GET, PUT | `/tax/:employeeId/:financialYear` | One person's income tax details |
-| POST | `/runs/:id/lock` | **Confirm payroll:** make it final and show employees their payslips (admin) |
-| POST | `/runs/:id/unlock` | **Reopen:** back to a draft, with a reason (admin) |
+| POST | `/runs/:id/lock` | **Confirm payroll:** make it final and show employees their payslips (`payroll.confirm`) |
+| POST | `/runs/:id/unlock` | **Reopen:** back to a draft, with a reason (`payroll.confirm`) |
 
 `GET /payslips` gives any signed-in person their own payslips from confirmed runs. The API and database call these `locked`.
 
-Departments, employees, salary and payroll need the `company_admin` or `hr` role; the company, users and business records need `company_admin`.
+The `*.routes.ts` file of each module says which permission every route needs. `test/roles.test.ts` checks them.
 
 ### Health
 | Method | Path | Description |
@@ -402,9 +451,11 @@ Departments, employees, salary and payroll need the `company_admin` or `hr` role
 - **Money as paise** — all salary/payment values are stored as `BIGINT` paise (1 INR = 100 paise). The frontend sends rupees; the backend multiplies by 100 before storing and divides by 100 before returning.
 - **RLS as well as filtering** — the queries filter by company and PostgreSQL checks again, so a query that forgets the filter still returns only one company's rows.
 - **AsyncLocalStorage for request context** — `companyId` and `userId` are set once by middleware and readable anywhere in the call stack without passing them as parameters.
-- **Shared package** — `@payroll/shared` holds the sign-in rules (Zod) and types the backend uses. Always rebuild it after changes.
+- **Shared package** — `@payroll/shared` holds the sign-in rules (Zod), types and permissions that both apps use. Always rebuild it after changes.
 - **Encrypted numbers** — the app encrypts PAN, PF and ESI numbers before saving, and the database refuses them otherwise. Losing `FIELD_ENCRYPTION_KEY` means losing these numbers.
-- **Departments by name** — employees refer to a department by its name, which is unique within a company whatever its capitals. The database allows only names from the list and passes a rename on to the employees.
+- **Attendance is worked out, not filled in** — only check-ins and corrections are stored. Absences, days off and holidays are worked out when someone looks, so adding a holiday later also corrects the past (`attendance/attendance-days.ts`).
+- **Attendance never changes pay by itself** — it only suggests unpaid days, and someone has to save them.
+- **Departments by name** — employees refer to a department, designation or work location by its name, which is unique within a company whatever its capitals. The database allows only names from the list and passes a rename on to the employees.
 - **Starter salaries** — every new company gets three salary structures to change or delete (`salary-structure/starter-salaries.ts`). One that earlier salaries or payslips still need is hidden instead of deleted.
 - **Logos in the database** — the browser shrinks a logo to a small PNG, stored with the company, so no file storage is needed.
 - **UUIDs in addresses** — employees and payroll runs are known outside the database by a random ID, so addresses can't be guessed. Employee codes stay short (EMP001).

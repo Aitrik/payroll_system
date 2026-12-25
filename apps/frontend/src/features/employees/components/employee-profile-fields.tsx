@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { Control } from "react-hook-form";
 import type { z } from "zod";
-import { WorkStateField } from "@/features/deductions";
 import { DepartmentField } from "@/features/departments";
+import { DesignationField, WorkLocationField } from "@/features/masters";
 import { FormSection, SelectField, TextField } from "@/shared/components/form-fields";
 import { EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, GENDERS } from "../constants/employee-options";
 import type { editEmployeeSchema, Employee } from "../schemas/employee.schemas";
@@ -13,6 +13,7 @@ type ProfileControl = Control<ProfileInput, unknown, unknown>;
 
 export function profileDefaults(employee?: Employee): ProfileInput {
   return {
+    employeeCode: employee?.employeeCode ?? "",
     firstName: employee?.firstName ?? "",
     lastName: employee?.lastName ?? "",
     dateOfBirth: employee?.dateOfBirth ?? "",
@@ -29,7 +30,7 @@ export function profileDefaults(employee?: Employee): ProfileInput {
     dateOfJoining: employee?.dateOfJoining ?? "",
     dateOfLeaving: employee?.dateOfLeaving ?? "",
     status: employee?.status ?? "active",
-    workState: employee?.workState ?? "",
+    workLocation: employee?.workLocation ?? "",
     panNumber: employee?.panNumber ?? "",
     pfNumber: employee?.pfNumber ?? "",
     esiNumber: employee?.esiNumber ?? "",
@@ -42,7 +43,8 @@ export function JobFields({ control, children }: { control: ProfileControl; chil
   return (
     <FormSection title="Job">
       <DepartmentField control={control} name="department" />
-      <TextField control={control} name="designation" label="Designation" optional />
+      <DesignationField control={control} name="designation" />
+      <WorkLocationField control={control} name="workLocation" />
       <SelectField control={control} name="employmentType" label="Employment type" options={EMPLOYMENT_TYPES} />
       <SelectField control={control} name="status" label="Status" options={EMPLOYEE_STATUSES} />
       <TextField control={control} name="dateOfJoining" label="Joined on" type="date" />
@@ -72,7 +74,6 @@ export function StatutoryFields({ control }: { control: ProfileControl }) {
       <TextField control={control} name="panNumber" label="PAN" maxLength={10} optional className="[&_input]:uppercase" />
       <TextField control={control} name="pfNumber" label="PF number" hint="For records. The salary structure decides PF." optional />
       <TextField control={control} name="esiNumber" label="ESI number" optional />
-      <WorkStateField control={control} name="workState" />
       <TextField control={control} name="bankName" label="Bank name" optional />
       <TextField control={control} name="ifscCode" label="IFSC" maxLength={11} optional className="[&_input]:uppercase" />
     </FormSection>

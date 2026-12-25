@@ -3,17 +3,17 @@ import { z } from "zod";
 import { currentCompanyId, currentUser } from "../common/context/request-context.js";
 import { idParam, pageQuery, textQuery } from "../common/http/request.js";
 import type { PortalUser, UsersRepository } from "./users.repository.js";
-import { loginActiveSchema, serializeLogin, type LoginsRepository } from "./logins.js";
+import { loginActiveSchema, roleChangeSchema, serializeLogin, type LoginsRepository } from "./logins.js";
 import { hashPassword } from "../common/crypto/password.js";
 
-const roleSchema = z.enum(["company_admin", "hr", "employee"]);
+const roleId = z.string().uuid();
 
 const createUserSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   email: z.string().email(),
   password: z.string().min(8),
-  role: roleSchema.default("hr"),
+  roleId,
   status: z.enum(["active", "inactive"]).default("active"),
 });
 
@@ -22,7 +22,8 @@ function serializeUser(user: PortalUser) {
     id: user.id.toString(),
     name: `${user.firstName} ${user.lastName}`,
     email: user.email,
-    role: user.role,
+    role: { id: user.role.id, name: user.role.name },
+    employeeId: user.employee?.publicId ?? null,
     status: user.status,
     created_at: user.createdAt.toISOString(),
   };
@@ -41,7 +42,7 @@ export class UsersController {
       ...pageQuery(req, "name"),
       name: textQuery(req, "name"),
       email: textQuery(req, "email"),
-      role: roleSchema.optional().catch(undefined).parse(req.query.role),
+      roleId: roleId.optional().catch(undefined).parse(req.query.role),
     });
     res.json({ data: users.map(serializeUser), total });
   };
@@ -58,6 +59,12 @@ export class UsersController {
     res.json(serializeLogin(await this.logins.setActive({ companyId, actorId, userId: idParam(req, "User") }, active)));
   };
 
+  setRole = async (req: Request, res: Response): Promise<void> => {
+    const { companyId, userId: actorId } = currentUser();
+    const { roleId } = roleChangeSchema.parse(req.body);
+    res.json(serializeLogin(await this.logins.setRole({ companyId, actorId, userId: idParam(req, "User") }, roleId)));
+  };
+
   create = async (req: Request, res: Response): Promise<void> => {
     const { companyId, userId } = currentUser();
     const body = createUserSchema.parse(req.body);
@@ -69,7 +76,7 @@ export class UsersController {
       lastName: body.lastName,
       email: body.email,
       passwordHash,
-      role: body.role,
+      roleId: body.roleId,
       status: body.status,
       createdBy: userId,
     });

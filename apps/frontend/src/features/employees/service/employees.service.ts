@@ -15,6 +15,7 @@ export const missingLeavingDate = (employees: Employee[]) =>
 export const employeesService = {
   list: employeesApi.list,
   get: employeesApi.get,
+  names: employeesApi.names,
   listAll: () => fetchAllPages(employeesApi.list),
   /** Every employee matching the filters, in the same order. */
   listMatching: (query: Omit<EmployeeQuery, "page" | "pageSize">) =>
@@ -24,10 +25,11 @@ export const employeesService = {
    * Adds the employee, then their salary. These are two requests, so the second can fail
    * alone: that is reported, because payroll would otherwise pay the person wrongly.
    */
-  async create({ salaryStructureId, annualCtcRupees, monthlyBasicRupees, pfApplicable, ...values }: NewEmployeeForm): Promise<{ employee: Employee; salaryError: string | null }> {
+  async create({ salaryStructureId, annualCtcRupees, monthlyBasicRupees, pfApplicable, loginId, workEmail, password, ...values }: NewEmployeeForm): Promise<{ employee: Employee; salaryError: string | null }> {
     const basicOnly = salaryStructureId === BASIC_ONLY;
     const employee = await employeesApi.create({
       ...withoutEmptyChoices(values),
+      ...(loginId ? { loginId } : { workEmail, password }),
       // The employee record keeps whole rupees; the salary below keeps the exact amount.
       basicSalaryRupees: basicOnly ? Math.round(monthlyBasicRupees ?? 0) : 0,
       annualCtcRupees: basicOnly ? 0 : Math.round(annualCtcRupees ?? 0),

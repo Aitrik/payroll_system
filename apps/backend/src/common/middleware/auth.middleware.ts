@@ -20,7 +20,7 @@ export function createAuthMiddleware(db: DbClient, env: Env) {
       if (ctx) {
         ctx.userId = BigInt(payload.sub);
         ctx.companyId = BigInt(payload.companyId);
-        ctx.roles = [account.role];
+        ctx.permissions = account.permissions;
         ctx.mustChangePassword = account.mustChangePassword;
       }
 

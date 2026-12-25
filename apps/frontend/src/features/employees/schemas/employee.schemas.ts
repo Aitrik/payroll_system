@@ -15,7 +15,7 @@ export const employeeSchema = z.object({
   employmentType: z.enum(["full_time", "part_time", "contract", "intern"]),
   dateOfJoining: nullableText,
   dateOfLeaving: nullableText,
-  workState: nullableText,
+  workLocation: nullableText,
   status: z.enum(["active", "probation", "on_leave", "terminated"]),
   phone: nullableText,
   personalEmail: nullableText,
@@ -25,8 +25,9 @@ export const employeeSchema = z.object({
   city: nullableText,
   state: nullableText,
   pincode: nullableText,
-  basicSalaryRupees: z.number(),
-  annualCtcRupees: z.number(),
+  /** Null for people who may not see salaries. */
+  basicSalaryRupees: z.number().nullable(),
+  annualCtcRupees: z.number().nullable(),
   /** Lists show only the end of these three. A single employee has them in full. */
   panNumber: nullableText,
   pfNumber: nullableText,
@@ -37,9 +38,15 @@ export const employeeSchema = z.object({
 });
 export type Employee = z.infer<typeof employeeSchema>;
 
+/** Enough to choose someone in a dropdown. */
+export const employeeNameSchema = employeeSchema.pick({ id: true, name: true, employeeCode: true, status: true });
+
 const text = z.string().trim();
 
+const employeeCode = text.refine((v) => v === "" || /^[A-Za-z0-9][A-Za-z0-9/_.-]{0,29}$/.test(v), "Use up to 30 letters, digits, or - _ / . and no spaces");
+
 const profileFields = {
+  employeeCode,
   firstName: requiredText("Enter the first name"),
   lastName: requiredText("Enter the last name"),
   dateOfBirth: text,
@@ -56,7 +63,7 @@ const profileFields = {
   dateOfJoining: isoDate("Choose the joining date"),
   /** Only asked when editing. */
   dateOfLeaving: text,
-  workState: text,
+  workLocation: text,
   status: employeeSchema.shape.status,
   panNumber: optionalCode(/^[A-Z]{5}\d{4}[A-Z]$/, "A PAN looks like ABCDE1234F"),
   pfNumber: text,
@@ -66,7 +73,7 @@ const profileFields = {
 };
 
 export const editEmployeeSchema = z
-  .object(profileFields)
+  .object({ ...profileFields, employeeCode: employeeCode.refine((v) => v !== "", "Enter the employee code") })
   .superRefine((e, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["dateOfLeaving"], message });
     if (e.status === "terminated" && !e.dateOfLeaving) issue("Enter their last working day, so their last pay is right");
@@ -77,9 +84,17 @@ export type EditEmployeeForm = z.output<typeof editEmployeeSchema>;
 export const newEmployeeSchema = z
   .object({
     ...profileFields,
-    workEmail: text.email("Enter a valid work email"),
-    password: z.string().min(8, "Use at least 8 characters"),
+    /** An existing login to use. Empty means a new one, with the email and password. */
+    loginId: z.string(),
+    workEmail: text,
+    password: z.string(),
     ...salaryFields,
   })
-  .superRefine(checkSalary);
+  .superRefine(checkSalary)
+  .superRefine((e, ctx) => {
+    if (e.loginId) return;
+    const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+    if (!z.string().email().safeParse(e.workEmail).success) issue("workEmail", "Enter a valid work email");
+    if (e.password.length < 8) issue("password", "Use at least 8 characters");
+  });
 export type NewEmployeeForm = z.output<typeof newEmployeeSchema>;

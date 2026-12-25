@@ -1,6 +1,7 @@
-import type { Prisma, UserRole, UserStatus } from "@prisma/client";
+import type { Prisma, UserStatus } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
+import { NotFoundError, ValidationError } from "../common/errors/app-error.js";
 import { assertEmailFree } from "./logins.js";
 import type { PageQuery } from "../common/http/request.js";
 
@@ -10,7 +11,7 @@ export interface CreateUserOptions {
   lastName: string;
   email: string;
   passwordHash: string;
-  role: UserRole;
+  roleId: string;
   status: UserStatus;
   createdBy: bigint;
 }
@@ -19,7 +20,7 @@ export interface ListUsersOptions extends PageQuery {
   companyId: bigint;
   name?: string;
   email?: string;
-  role?: UserRole;
+  roleId?: string;
 }
 
 const SELECT = {
@@ -27,7 +28,8 @@ const SELECT = {
   email: true,
   firstName: true,
   lastName: true,
-  role: true,
+  role: { select: { id: true, name: true } },
+  employee: { select: { publicId: true } },
   status: true,
   createdAt: true,
 } satisfies Prisma.UserSelect;
@@ -39,7 +41,7 @@ export class UsersRepository {
   constructor(private readonly db: DbClient) {}
 
   async list(opts: ListUsersOptions) {
-    const { companyId, page, pageSize, sortOrder, name, email, role } = opts;
+    const { companyId, page, pageSize, sortOrder, name, email, roleId } = opts;
     const skip = (page - 1) * pageSize;
 
     const sortField = SORTABLE.has(opts.sortField) ? opts.sortField : "name";
@@ -49,7 +51,9 @@ export class UsersRepository {
         ? [{ firstName: sortOrder }, { lastName: sortOrder }]
         : sortField === "created_at"
           ? [{ createdAt: sortOrder }]
-          : [{ [sortField]: sortOrder }];
+          : sortField === "role"
+            ? [{ role: { name: sortOrder } }]
+            : [{ [sortField]: sortOrder }];
     // Settles ties, so nobody is repeated or skipped between pages.
     orderBy.push({ id: "asc" });
 
@@ -64,7 +68,7 @@ export class UsersRepository {
           }
         : {}),
       ...(email ? { email: { contains: email, mode: "insensitive" } } : {}),
-      ...(role ? { role } : {}),
+      ...(roleId ? { roleId } : {}),
     };
 
     return withTenant(this.db, companyId, async (tx) => {
@@ -86,6 +90,9 @@ export class UsersRepository {
   async create(opts: CreateUserOptions) {
     await assertEmailFree(this.db, opts.email);
     return withTenant(this.db, opts.companyId, async (tx) => {
+      const role = await tx.role.findFirst({ where: { id: opts.roleId, companyId: opts.companyId }, select: { kind: true } });
+      if (!role) throw new NotFoundError("Role not found");
+      if (role.kind === "employee") throw new ValidationError("Add employees under Employees. They get their login there.");
       return tx.user.create({
         data: {
           companyId: opts.companyId,
@@ -94,7 +101,7 @@ export class UsersRepository {
           email: opts.email.toLowerCase(),
           passwordHash: opts.passwordHash,
           mustChangePassword: true,
-          role: opts.role,
+          roleId: opts.roleId,
           status: opts.status,
           createdBy: opts.createdBy,
         },

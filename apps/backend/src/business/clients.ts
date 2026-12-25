@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import type { Resource } from "./crud-router.js";
-import { optionalText, requiredName } from "./fields.js";
+import type { Resource } from "../common/http/crud-router.js";
+import { BUSINESS_ACCESS, optionalText, requiredName } from "./fields.js";
 
 const schema = z.object({
   name: requiredName,
@@ -23,6 +23,7 @@ type Row = Prisma.ClientGetPayload<{ include: typeof include }>;
 
 export const clients: Resource<Row, z.output<typeof schema>> = {
   what: "Client",
+  access: BUSINESS_ACCESS,
   schema,
   serialize: (c) => {
     const total = (field: "domains" | "virtualMachines") => c.projects.reduce((sum, p) => sum + p._count[field], c._count[field]);

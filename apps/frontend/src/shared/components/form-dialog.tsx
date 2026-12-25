@@ -15,6 +15,8 @@ interface FormDialogProps<TInput extends FieldValues, TOutput> {
   form: UseFormReturn<TInput, unknown, TOutput>;
   onSubmit: (values: TOutput) => void;
   submitLabel: string;
+  /** While there is nothing to submit yet. */
+  submitDisabled?: boolean;
   pending: boolean;
   error?: unknown;
   onClose: () => void;
@@ -29,6 +31,7 @@ export function FormDialog<TInput extends FieldValues, TOutput>({
   form,
   onSubmit,
   submitLabel,
+  submitDisabled,
   pending,
   error,
   onClose,
@@ -56,7 +59,7 @@ export function FormDialog<TInput extends FieldValues, TOutput>({
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button type="submit" loading={pending}>
+          <Button type="submit" loading={pending} disabled={submitDisabled}>
             {submitLabel}
           </Button>
         </div>

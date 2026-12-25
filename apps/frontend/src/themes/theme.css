@@ -41,6 +41,9 @@
   --chart-3: #00b894;
   --chart-4: #f2a600;
   --chart-5: #ee7fac;
+  --stat-people: #7c5cdb;
+  --stat-projects: #0c93ac;
+  --stat-domains: #5a9a2f;
   --chart-other: #b9b9bf;
   --chart-grid: #ececee;
 }
@@ -79,6 +82,9 @@
   --chart-3: #00a888;
   --chart-4: #d28e05;
   --chart-5: #e24d8b;
+  --stat-people: #8b6cf0;
+  --stat-projects: #1fa9c2;
+  --stat-domains: #7ab648;
   --chart-other: #6d6d74;
   --chart-grid: #2b2b2e;
 }

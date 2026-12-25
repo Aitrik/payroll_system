@@ -130,6 +130,17 @@ export class PayrollController {
     res.json({ data: serializeRunDetail(run) });
   };
 
+  /** Only a suggestion: nobody's pay changes until someone saves it as unpaid leave. */
+  suggestUnpaidLeave = async (req: Request, res: Response): Promise<void> => {
+    const suggestion = await this.repo.suggestUnpaidLeave(currentCompanyId(), publicIdParam(req, "Payroll run"));
+    res.json({
+      data: suggestion && {
+        from: suggestion.from, to: suggestion.to,
+        entries: suggestion.entries.map(({ lineId, days }) => ({ lineId: lineId.toString(), days })),
+      },
+    });
+  };
+
   saveUnpaidLeave = async (req: Request, res: Response): Promise<void> => {
     const { companyId, userId } = currentUser();
     const { entries } = unpaidLeaveSchema.parse(req.body);

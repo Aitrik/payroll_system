@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { useCan } from "@/features/auth";
 import { DetailList } from "@/shared/components/detail-list";
 import { FormDialog } from "@/shared/components/form-dialog";
 import { SelectField, TextField } from "@/shared/components/form-fields";
@@ -25,12 +26,14 @@ export function EmployeeTaxPanel({ employeeId, name }: { employeeId: string; nam
   const settings = useDeductionSettings();
   const { data: tax, error, refetch } = useEmployeeTax(target);
   const [editing, setEditing] = useState(false);
+  const canEdit = useCan()("salaries.manage");
 
   return (
     <Panel
       title={`Income tax (TDS), ${target.financialYear}`}
       actions={
-        tax && (
+        tax &&
+        canEdit && (
           <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
             Edit
           </Button>

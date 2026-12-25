@@ -13,6 +13,7 @@ export const ENDPOINTS = {
   company: { logo: "/company/logo", address: "/company/address" },
   employees: {
     list: "/employees",
+    names: "/employees/names",
     detail: (id: string) => `/employees/${id}`,
     login: (id: string) => ({
       detail: `/employees/${id}/login`,
@@ -21,12 +22,20 @@ export const ENDPOINTS = {
     }),
   },
   departments: { list: "/departments", detail: (id: string) => `/departments/${id}` },
+  designations: { list: "/designations", detail: (id: string) => `/designations/${id}` },
+  workLocations: { list: "/work-locations", detail: (id: string) => `/work-locations/${id}` },
+  holidays: { list: "/holidays", many: "/holidays/many", detail: (id: string) => `/holidays/${id}` },
+  leaveTypes: { list: "/leave-types", detail: (id: string) => `/leave-types/${id}` },
+  setup: "/setup",
+  roles: { list: "/roles", detail: (id: string) => `/roles/${id}` },
+  attendance: { list: "/attendance", own: "/attendance/me", checkIn: "/attendance/me/check-in", checkOut: "/attendance/me/check-out" },
   clients: { list: "/clients", detail: (id: string) => `/clients/${id}` },
   projects: { list: "/projects", detail: (id: string) => `/projects/${id}` },
   domains: { list: "/domains", detail: (id: string) => `/domains/${id}` },
   vms: { list: "/vms", detail: (id: string) => `/vms/${id}` },
   users: {
     list: "/users",
+    role: (id: string) => `/users/${id}/role`,
     login: (id: string) => ({ resetPassword: `/users/${id}/reset-password`, active: `/users/${id}/active` }),
   },
   payroll: {
@@ -34,6 +43,7 @@ export const ENDPOINTS = {
     run: (id: string) => `/payroll/runs/${id}`,
     recalculate: (id: string) => `/payroll/runs/${id}/recalculate`,
     unpaidLeave: (id: string) => `/payroll/runs/${id}/unpaid-leave`,
+    suggestedLeave: (id: string) => `/payroll/runs/${id}/unpaid-leave/suggested`,
     adjustments: (id: string) => `/payroll/runs/${id}/adjustments`,
     settings: "/payroll/settings",
     tax: (employeeId: string, financialYear: string) => `/payroll/tax/${employeeId}/${financialYear}`,

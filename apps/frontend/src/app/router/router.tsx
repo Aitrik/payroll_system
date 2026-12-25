@@ -34,6 +34,8 @@ export const router = createBrowserRouter([
                   { path: ROUTES.employees, lazy: page(() => import("@/features/employees/pages/employees-page")) },
                   { path: ROUTES.employee(":id"), lazy: page(() => import("@/features/employees/pages/employee-page")) },
                   { path: ROUTES.departments, lazy: page(() => import("@/features/departments/pages/departments-page")) },
+                  { path: ROUTES.attendance, lazy: page(() => import("@/features/attendance/pages/attendance-page")) },
+                  { path: ROUTES.ownAttendance, lazy: page(() => import("@/features/attendance/pages/my-attendance-page")) },
                   { path: ROUTES.payroll, lazy: page(() => import("@/features/payroll/pages/payroll-page")) },
                   { path: ROUTES.payslips, lazy: page(() => import("@/features/payroll/pages/my-payslips-page")) },
                   {
@@ -44,6 +46,8 @@ export const router = createBrowserRouter([
                   { path: ROUTES.projects, lazy: page(() => import("@/features/business/pages/projects-page")) },
                   { path: ROUTES.domains, lazy: page(() => import("@/features/business/pages/domains-page")) },
                   { path: ROUTES.vms, lazy: page(() => import("@/features/business/pages/vms-page")) },
+                  { path: ROUTES.masters, lazy: page(() => import("@/features/masters/pages/masters-page")) },
+                  { path: ROUTES.roles, lazy: page(() => import("@/features/roles/pages/roles-page")) },
                   { path: ROUTES.users, lazy: page(() => import("@/features/users/pages/users-page")) },
                   { path: ROUTES.settings, lazy: page(() => import("@/features/settings/pages/settings-page")) },
                   { path: "*", Component: NotFoundPage },

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apiCommand, apiRequest, ENDPOINTS, listOf } from "@/shared/api";
-import { ownPayslipSchema, runDetailSchema, runSummarySchema, type AdjustmentEntry } from "../schemas/payroll.schemas";
+import { ownPayslipSchema, runDetailSchema, runSummarySchema, suggestedLeaveSchema, type AdjustmentEntry } from "../schemas/payroll.schemas";
 
 const detail = z.object({ data: runDetailSchema });
 const summary = z.object({ data: runSummarySchema });
@@ -14,6 +14,7 @@ export const payrollApi = {
     apiRequest({ url: ENDPOINTS.payroll.recalculate(id), method: "POST", timeout: 60_000 }, detail),
   saveUnpaidLeave: (id: string, entries: { lineId: string; days: number }[]) =>
     apiRequest({ url: ENDPOINTS.payroll.unpaidLeave(id), method: "PUT", data: { entries }, timeout: 60_000 }, detail),
+  suggestedLeave: (id: string) => apiRequest({ url: ENDPOINTS.payroll.suggestedLeave(id) }, suggestedLeaveSchema),
   saveAdjustments: (id: string, body: { basedOn: string; entries: AdjustmentEntry[] }) =>
     apiRequest({ url: ENDPOINTS.payroll.adjustments(id), method: "PUT", data: body, timeout: 60_000 }, detail),
   confirm: (id: string) => apiRequest({ url: ENDPOINTS.payroll.lock(id), method: "POST" }, summary),

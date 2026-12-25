@@ -1,23 +1,12 @@
-export type Role = "company_admin" | "hr" | "employee";
-
-export type Permission = "employees.manage" | "payroll.manage" | "salary.manage" | "users.manage" | "business.manage" | "payroll.confirm" | "payroll.settings" | "company.manage" | "payslips.own";
+import type { SessionPermission } from "@payroll/shared";
 
 /**
- * Mirrors the backend's requireRoles checks. It only decides what the screen shows:
- * the backend enforces every rule itself. Code checks permissions, never roles.
+ * What the signed-in person's role allows. The backend sends the list with the session and
+ * enforces it on every request; here it only decides what the screen shows.
  */
-const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  company_admin: ["employees.manage", "payroll.manage", "salary.manage", "users.manage", "business.manage", "payroll.confirm", "payroll.settings", "company.manage"],
-  hr: ["employees.manage", "payroll.manage", "salary.manage"],
-  employee: ["payslips.own"],
-};
+export type Permission = SessionPermission;
 
-export const ROLE_LABELS: Record<Role, string> = {
-  company_admin: "Company admin",
-  hr: "HR",
-  employee: "Employee",
-};
-
-export function roleHasPermission(role: string, permission: Permission): boolean {
-  return ROLE_PERMISSIONS[role as Role]?.includes(permission) ?? false;
-}
+/** Anyone who sees the company's figures, not only their own. */
+export const COMPANY_DASHBOARD: readonly Permission[] = [
+  "employees.view", "payroll.prepare", "payroll.confirm", "attendance.view", "business.view",
+];

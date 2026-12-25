@@ -9,6 +9,23 @@ export const chartColors = {
   grid: "var(--chart-grid)",
 } as const;
 
+/** For the cards with one figure. Pay has the same colours as in the charts. */
+export const statColors = {
+  gross: chartColors.gross,
+  deductions: chartColors.deductions,
+  net: chartColors.net,
+  people: "var(--stat-people)",
+  attendance: "var(--chart-5)",
+  clients: "var(--chart-4)",
+  projects: "var(--stat-projects)",
+  domains: "var(--stat-domains)",
+  hosting: "var(--chart-2)",
+  good: "var(--success)",
+  waiting: "var(--warning)",
+  info: "var(--info)",
+  bad: "var(--destructive)",
+} as const;
+
 export const categoryColors = [
   "var(--chart-1)",
   "var(--chart-2)",

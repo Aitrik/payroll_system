@@ -19,6 +19,8 @@ Findings come from reading the code and type-checking it; [section 7](#7-test-re
 | DEC-02 | The frontend design will be redone entirely. |
 | DEC-03 | Refine will be removed from the frontend. |
 | DEC-05 | "Basic only" pay is built in: a monthly amount per employee, PF on or off, no CTC and no salary structure. |
+| DEC-06 | Each company makes its own roles. HR is an ordinary role that can be changed; Company admin and Employee are built in. Only a company admin can change their own pay. |
+| DEC-07 | Attendance only suggests unpaid days. Someone has to save them before they change anyone's pay. |
 | DEC-04 | Development database: Supabase, Mumbai, free plan, used as plain Postgres through Prisma only. Test data only. |
 
 ### Still needed
@@ -46,7 +48,7 @@ Findings come from reading the code and type-checking it; [section 7](#7-test-re
 - [x] **FIX-06 (P1) The same email can exist in two companies,** but login picks the first match. Fixed 24 Dec: a new login needs an email no other company uses.
 - [x] **FIX-07 (P1) Emails with capital letters can't log in** with a password. Lowercase them when creating users and employees.
 - [x] **FIX-08 (P1) Sessions end after 15 minutes** because the frontend never calls `/auth/refresh`.
-- [ ] **FIX-09 (P1) The login rate limit also covers `/auth/me`** (default 20 requests per 15 minutes), so normal browsing can log people out. This computer is set to 20,000, so it does not happen here, but it would on a server using the default. `apps/backend/src/auth/auth.routes.ts`
+- [x] **FIX-09 (P1) The login rate limit also covered `/auth/me`,** so normal browsing could log people out. Fixed 25 Dec: only wrong sign-ins count towards it, and the whole API has its own limits.
 - [x] **FIX-10 (P1) PAN is stored unencrypted.** Fixed 24 Dec: PAN, PF and ESI numbers are encrypted, lists show only the last 4 characters, and the database refuses unencrypted ones. Bank account and Aadhaar have encrypted columns, but the app never collects them. **Back up `FIELD_ENCRYPTION_KEY`: without it these numbers can't be read.**
 
 ### Payroll calculation
@@ -150,7 +152,7 @@ Create two salary structures, one with the PF component and one without, and ass
 - [ ] **PAY-20** Review salary structures against the new "wages" definition (50% rule).
 
 ### Stage 3: wider HR features (P3)
-- [ ] **PAY-21** Attendance, shifts, holidays and leave feeding payroll automatically.
+- [ ] **PAY-21** Attendance, shifts, holidays and leave feeding payroll. Done 25 Dec: check-in and check-out, holidays, leave entered by HR, and unpaid days suggested to payroll. Not yet: shifts, overtime from hours, leave requests and balances, limits on where people can check in.
 - [ ] **PAY-22** Loans, advances and reimbursements.
 - [ ] **PAY-23** Accounting export (Tally, Zoho Books), notifications, manager approvals.
 
@@ -158,7 +160,7 @@ Create two salary structures, one with the PF component and one without, and ass
 - [ ] **OPS-01 (P0)** Automated tests. Security tests exist (`npm run test:api`); so do pay calculation tests with hand-checked figures.
 - [ ] **OPS-02 (P1)** Automatic checks on every push: type-check, tests, build.
 - [ ] **OPS-03 (P1)** Encrypted daily backups with a tested restore.
-- [ ] **OPS-04 (P1)** HTTPS hosting, managed secrets, a separate test environment, error monitoring.
+- [ ] **OPS-04 (P1)** HTTPS hosting, managed secrets, a separate test environment, error monitoring. Set `TRUST_PROXY=1` behind the host's proxy.
 - [ ] **OPS-05 (P2)** Run large payrolls as background jobs. Redis is configured but unused.
 
 ---
@@ -259,3 +261,8 @@ Run against Supabase with made-up data: two companies, 53 employees.
 | 24 Dec 2026 | Company logos (migration `20261224090000_company_logo`, applied to Supabase). A logo can be added when creating a company, or changed and removed by an admin in Settings. In the menu it takes the place of the icon and company name, and it is on payslip PDFs; companies without one keep the default icon and name. The browser shrinks PNG, JPG and WebP files to a small PNG, which is stored in the database; the backend refuses anything else. |
 | 24 Dec 2026 | Every company starts with three salary structures: With PF, No PF and Fixed Basic with PF (`starter-salaries.ts`; migration `20261224100000_starter_salaries` gave them to companies that had none). Structures and components can be deleted once unused; ones that earlier salaries or payslips need are hidden instead (migration `20261224110000_delete_salaries`). Both applied to Supabase. README brought up to date and `GETTING_STARTED.txt` added. 40 backend tests pass. |
 | 24 Dec 2026 | Payslip PDF redesigned after the user's sample: centred logo, title and company name, details in two columns, one bordered table with totals and net pay, net pay in words, signature lines, and a DRAFT mark until payroll is confirmed. It now shows the joining date, PAN, PF and ESI numbers and bank, read from the employee record, and uses the app's Inter font so it can print ₹. Admins can set the company address in Settings, up to 4 lines; it is printed under the company name (migration `20261224120000_company_address`, applied to Supabase). |
+| 25 Dec 2026 | Roles, masters and attendance (migrations `20261225000000_roles`, `20261225010000_masters` and `20261225020000_attendance`, applied to Supabase; all 64 logins kept their access). Routes and pages now ask for permissions, and each company ticks them per role. HR and admins can be employees with the login they have. New lists: designations, work locations (which replace the state on each employee), holidays and leave types, plus days off and the format of employee codes. Attendance is off until an admin turns it on. 59 backend tests pass, and the screens were checked as admin, HR, a limited role and an employee in TEST Company B, which was put back afterwards. |
+| 25 Dec 2026 | Request limits for the whole API, by internet address and by person, answered with 429 (`rate-limit.middleware.ts`; table in the README). Wrong two-step codes now count towards the account lock, and many guesses at once can't get past it. The server no longer believes a made-up visitor address: `TRUST_PROXY` is 0 unless a host needs it. Employee codes can be typed when adding or editing someone, for companies moving from another system. 66 backend tests pass. |
+| 25 Dec 2026 | Coloured stat cards; pay keeps its chart colours. The dashboard now counts someone who is leaving until their last working day, like attendance does. |
+| 25 Dec 2026 | Dashboard: counts of clients, projects, domains and VMs, instead of the PF card. Every card opens its page. Projects can be filtered by overdue or due soon. |
+| 25 Dec 2026 | Holidays can be ticked off a ready-made list and added at once. 2027 dates come from the central government order of 16 July 2026. **To do every July:** add the next year's festival dates (`indian-holidays.ts`). |

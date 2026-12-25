@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { roleHasPermission, type Permission } from "@/config/permissions";
+import type { Permission } from "@/config/permissions";
 import { setOnSessionExpired } from "@/shared/api";
 import { authKeys } from "../queries/auth.keys";
 import type { SessionUser } from "../schemas/auth.schemas";
@@ -18,9 +18,10 @@ export function useCurrentUser(): SessionUser {
   return data;
 }
 
-export function useCan(): (permission: Permission) => boolean {
+/** Checks what the person's role allows. With several permissions, one of them is enough. */
+export function useCan(): (...anyOf: Permission[]) => boolean {
   const { data } = useSession();
-  return (permission) => !!data && roleHasPermission(data.role, permission);
+  return (...anyOf) => anyOf.some((permission) => data?.permissions.includes(permission));
 }
 
 /** Forgets everything loaded for the previous user, including salaries. */

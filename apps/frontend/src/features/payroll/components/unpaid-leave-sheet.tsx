@@ -4,8 +4,10 @@ import { useForm } from "react-hook-form";
 import { FormDialog } from "@/shared/components/form-dialog";
 import { TextField } from "@/shared/components/form-fields";
 import { SearchInput } from "@/shared/components/search-input";
+import { Button } from "@/shared/components/ui/button";
+import { formatDate } from "@/shared/utils/format";
 import { formatPeriod } from "@/shared/utils/period";
-import { useSaveUnpaidLeave } from "../hooks/use-payroll";
+import { useSaveUnpaidLeave, useSuggestedLeave } from "../hooks/use-payroll";
 import { unpaidLeaveFormSchema, type PayrollRunDetail } from "../schemas/payroll.schemas";
 
 /** Form field names can't be plain numbers, or the form would treat them as a list. */
@@ -18,6 +20,11 @@ export function UnpaidLeaveSheet({ run, onClose }: { run: PayrollRunDetail; onCl
     resolver: zodResolver(unpaidLeaveFormSchema),
     defaultValues: { days: Object.fromEntries(run.lines.map((l) => [fieldOf(l.id), l.unpaidLeaveDays ? String(l.unpaidLeaveDays) : ""])) },
   });
+  const { data: suggested } = useSuggestedLeave(run);
+  const daysOf = new Map(suggested?.entries.map((e) => [e.lineId, e.days]));
+  const fillIn = () => {
+    for (const [lineId, days] of daysOf) form.setValue(`days.${fieldOf(lineId)}`, days ? String(days) : "", { shouldDirty: true, shouldValidate: true });
+  };
   const text = search.trim().toLowerCase();
   const lines = run.lines.filter((l) => `${l.employeeName} ${l.employeeCode}`.toLowerCase().includes(text));
 
@@ -40,6 +47,16 @@ export function UnpaidLeaveSheet({ run, onClose }: { run: PayrollRunDetail; onCl
         else save.mutate({ id: run.id, entries }, { onSuccess: onClose });
       }}
     >
+      {suggested && (
+        <div className="bg-info-soft text-info flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm">
+          <p className="min-w-0 flex-1 basis-64">
+            Attendance from {formatDate(suggested.from)} to {formatDate(suggested.to)} can fill this in. Check it, then save.
+          </p>
+          <Button type="button" variant="outline" size="sm" className="text-foreground" onClick={fillIn}>
+            Fill in from attendance
+          </Button>
+        </div>
+      )}
       <SearchInput value={search} onChange={setSearch} placeholder="Search name or code" />
       <div className="grid gap-4 sm:grid-cols-2">
         {lines.map((l) => (
@@ -50,6 +67,7 @@ export function UnpaidLeaveSheet({ run, onClose }: { run: PayrollRunDetail; onCl
             label={`${l.employeeName} (${l.employeeCode})`}
             inputMode="decimal"
             placeholder="0"
+            hint={daysOf.has(l.id) ? `Attendance shows ${daysOf.get(l.id)}` : undefined}
           />
         ))}
       </div>

@@ -26,13 +26,13 @@ export function EmployeeDashboard() {
       </Panel>
     );
   }
-  const card = { loading: !latest, hint: latest && formatPeriod(latest.run.period) };
+  const card = { to: ROUTES.payslips, loading: !latest, hint: latest && formatPeriod(latest.run.period) };
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard {...card} label="Net pay" icon={Wallet} value={formatRupees(latest?.line.netSalaryRupees ?? 0)} />
-        <StatCard {...card} label="Gross pay" icon={Banknote} value={formatRupees(latest?.line.grossSalaryRupees ?? 0)} />
-        <StatCard {...card} label="Deductions" icon={ReceiptIndianRupee} value={formatRupees(latest?.line.deductionsRupees ?? 0)} />
+        <StatCard {...card} label="Net pay" color="net" icon={Wallet} value={formatRupees(latest?.line.netSalaryRupees ?? 0)} />
+        <StatCard {...card} label="Gross pay" color="gross" icon={Banknote} value={formatRupees(latest?.line.grossSalaryRupees ?? 0)} />
+        <StatCard {...card} label="Deductions" color="deductions" icon={ReceiptIndianRupee} value={formatRupees(latest?.line.deductionsRupees ?? 0)} />
       </div>
       <Button variant="outline" size="sm" asChild>
         <Link to={ROUTES.payslips}>

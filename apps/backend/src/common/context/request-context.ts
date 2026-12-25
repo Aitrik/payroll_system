@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { UnauthorizedError } from "../errors/app-error.js";
+import type { SessionPermission } from "@payroll/shared";
+import { ForbiddenError, UnauthorizedError } from "../errors/app-error.js";
 
 export interface RequestContext {
   correlationId: string;
   userId?: bigint;
   companyId?: bigint;
-  roles?: string[];
+  permissions?: readonly SessionPermission[];
   mustChangePassword?: boolean;
   ipAddress?: string;
 }
@@ -22,3 +23,13 @@ export function currentUser(): { userId: bigint; companyId: bigint } {
 }
 
 export const currentCompanyId = (): bigint => currentUser().companyId;
+
+/** Whether the signed-in person's role allows this. */
+export const can = (permission: SessionPermission): boolean => getRequestContext()?.permissions?.includes(permission) ?? false;
+
+/** Stops people from changing their own pay, record or attendance. Admins can: someone has to. */
+export function refuseOwn(ownerUserId: bigint | null, what: string): void {
+  if (ownerUserId === currentUser().userId && !can("access.manage")) {
+    throw new ForbiddenError(`Only a company admin can change your own ${what}`);
+  }
+}

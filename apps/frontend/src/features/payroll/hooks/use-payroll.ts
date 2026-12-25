@@ -6,10 +6,14 @@ import { payrollKeys } from "../queries/payroll.keys";
 import type { PayrollLine, PayrollRunDetail, PayslipRun } from "../schemas/payroll.schemas";
 import { payrollService } from "../service/payroll.service";
 
-export const usePayrollRuns = () => useQuery({ queryKey: payrollKeys.runs, queryFn: payrollService.list });
+export const usePayrollRuns = (enabled = true) => useQuery({ queryKey: payrollKeys.runs, queryFn: payrollService.list, enabled });
 
 export const usePayrollRun = (id: string | undefined) =>
   useQuery({ queryKey: payrollKeys.run(id ?? ""), queryFn: () => payrollService.get(id!), enabled: !!id });
+
+/** Unpaid days that attendance shows for a draft. Null when the company doesn't use attendance for that month. */
+export const useSuggestedLeave = ({ id, generatedAt }: PayrollRunDetail) =>
+  useQuery({ queryKey: payrollKeys.suggestedLeave(id, generatedAt), queryFn: () => payrollService.suggestedLeave(id), refetchOnMount: "always" });
 
 export function useGeneratePayroll() {
   const queryClient = useQueryClient();

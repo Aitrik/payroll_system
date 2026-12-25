@@ -5,7 +5,6 @@ import { UnauthorizedError } from "../errors/app-error.js";
 export interface AccessTokenPayload {
   sub: string;
   companyId: string;
-  roles: string[];
 }
 
 export function signAccessToken(env: Env, payload: AccessTokenPayload): string {

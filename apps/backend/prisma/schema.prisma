@@ -13,10 +13,12 @@ enum CompanyStatus {
   trial
 }
 
-enum UserRole {
-  company_admin
-  hr
+enum RoleKind {
+  admin
   employee
+  custom
+
+  @@map("role_kind")
 }
 
 enum UserStatus {
@@ -65,72 +67,109 @@ enum SalaryCalculationType {
 }
 
 model Company {
-  id        BigInt        @id @default(autoincrement())
-  name      String
-  status    CompanyStatus @default(trial)
-  timezone  String        @default("Asia/Kolkata")
+  id                    BigInt        @id @default(autoincrement())
+  name                  String
+  status                CompanyStatus @default(trial)
+  timezone              String        @default("Asia/Kolkata")
   /// A small PNG as a data URL.
-  logo      String?
+  logo                  String?
   /// Up to 4 lines, printed on payslips.
-  address   String?
+  address               String?
   /// Which deductions this company makes. All off until an admin chooses.
-  esiEnabled           Boolean   @default(false) @map("esi_enabled")
-  tdsEnabled           Boolean   @default(false) @map("tds_enabled")
-  professionalTaxState String?   @map("professional_tax_state")
-  deductionsSetAt      DateTime? @map("deductions_set_at")
-  createdAt DateTime      @default(now()) @map("created_at")
-  updatedAt DateTime      @updatedAt @map("updated_at")
+  esiEnabled            Boolean       @default(false) @map("esi_enabled")
+  tdsEnabled            Boolean       @default(false) @map("tds_enabled")
+  professionalTaxState  String?       @map("professional_tax_state")
+  deductionsSetAt       DateTime?     @map("deductions_set_at")
+  /// Weekly days off: 0 is Sunday, 6 is Saturday.
+  daysOff               Int[]         @default([0]) @map("days_off") @db.SmallInt
+  /// The 2nd and 4th Saturday of each month.
+  alternateSaturdaysOff Boolean       @default(false) @map("alternate_saturdays_off")
+  employeeCodePrefix    String        @default("EMP") @map("employee_code_prefix")
+  employeeCodeDigits    Int           @default(3) @map("employee_code_digits") @db.SmallInt
+  /// The first day attendance counts. Empty while the company doesn't use it.
+  attendanceFrom        DateTime?     @map("attendance_from") @db.Date
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
 
-  users                    User[]
-  refreshTokens            RefreshToken[]
-  auditLogs                AuditLog[]
-  employees                Employee[]
-  payrollRuns              PayrollRun[]
-  payrollRunLines          PayrollRunLine[]
-  salaryComponents         SalaryComponent[]
-  salaryStructures         SalaryStructure[]
-  salaryStructureComponents SalaryStructureComponent[]
-  employeeSalaryAssignments EmployeeSalaryAssignment[]
+  users                       User[]
+  roles                       Role[]
+  refreshTokens               RefreshToken[]
+  auditLogs                   AuditLog[]
+  employees                   Employee[]
+  payrollRuns                 PayrollRun[]
+  payrollRunLines             PayrollRunLine[]
+  salaryComponents            SalaryComponent[]
+  salaryStructures            SalaryStructure[]
+  salaryStructureComponents   SalaryStructureComponent[]
+  employeeSalaryAssignments   EmployeeSalaryAssignment[]
   payrollLineSalaryComponents PayrollLineSalaryComponent[]
-  departments              Department[]
-  unpaidLeave              UnpaidLeave[]
-  payAdjustments           PayAdjustment[]
-  taxDetails               EmployeeTaxDetails[]
-  clients                  Client[]
-  projects                 Project[]
-  domains                  Domain[]
-  virtualMachines          VirtualMachine[]
+  departments                 Department[]
+  designations                Designation[]
+  workLocations               WorkLocation[]
+  holidays                    Holiday[]
+  leaveTypes                  LeaveType[]
+  attendance                  Attendance[]
+  unpaidLeave                 UnpaidLeave[]
+  payAdjustments              PayAdjustment[]
+  taxDetails                  EmployeeTaxDetails[]
+  clients                     Client[]
+  projects                    Project[]
+  domains                     Domain[]
+  virtualMachines             VirtualMachine[]
 
   @@map("companies")
 }
 
+model Role {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   BigInt   @map("company_id")
+  name        String
+  /// Set by the migrations and at sign-up only: the app itself can't write it.
+  kind        RoleKind @default(dbgenerated("'custom'::role_kind"))
+  /// From the list in @payroll/shared. Empty for the two fixed kinds.
+  permissions String[]
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  users   User[]
+
+  // The database also has unique indexes on the name, ignoring capitals, and on the fixed kinds.
+  @@unique([companyId, id])
+  @@map("roles")
+}
+
 model User {
-  id              BigInt     @id @default(autoincrement())
-  companyId       BigInt     @map("company_id")
-  email           String
-  passwordHash    String     @map("password_hash")
-  firstName       String     @map("first_name")
-  lastName        String     @map("last_name")
-  role            UserRole   @default(company_admin)
-  status          UserStatus @default(active)
-  mfaEnabled      Boolean    @default(false) @map("mfa_enabled")
-  mfaSecretEnc    String?    @map("mfa_secret_enc")
-  failedLoginCount Int       @default(0) @map("failed_login_count")
-  lockedUntil     DateTime?  @map("locked_until")
+  id                 BigInt     @id @default(autoincrement())
+  companyId          BigInt     @map("company_id")
+  email              String
+  passwordHash       String     @map("password_hash")
+  firstName          String     @map("first_name")
+  lastName           String     @map("last_name")
+  roleId             String     @map("role_id") @db.Uuid
+  status             UserStatus @default(active)
+  mfaEnabled         Boolean    @default(false) @map("mfa_enabled")
+  mfaSecretEnc       String?    @map("mfa_secret_enc")
+  failedLoginCount   Int        @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?  @map("locked_until")
   /// Set when someone else chose the password. Nothing else works until it is changed.
-  mustChangePassword Boolean @default(false) @map("must_change_password")
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
   /// Sessions started before this have ended.
-  sessionsFrom    DateTime?  @map("sessions_from")
-  createdAt       DateTime   @default(now()) @map("created_at")
-  updatedAt       DateTime   @updatedAt @map("updated_at")
-  createdBy       BigInt?    @map("created_by")
-  updatedBy       BigInt?    @map("updated_by")
+  sessionsFrom       DateTime?  @map("sessions_from")
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+  createdBy          BigInt?    @map("created_by")
+  updatedBy          BigInt?    @map("updated_by")
 
   company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role          Role           @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Restrict)
   refreshTokens RefreshToken[]
+  /// Their own record, when they are paid by the company.
+  employee      Employee?
 
   @@unique([companyId, email])
   @@index([companyId])
+  @@index([companyId, roleId])
   @@map("users")
 }
 
@@ -170,68 +209,74 @@ model AuditLog {
 }
 
 model Employee {
-  id               BigInt         @id @default(autoincrement())
+  id           BigInt  @id @default(autoincrement())
   /// The ID the API and page addresses use.
-  publicId         String         @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
-  companyId        BigInt         @map("company_id")
-  employeeCode     String         @map("employee_code")
-  userId           BigInt?        @map("user_id")
+  publicId     String  @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
+  companyId    BigInt  @map("company_id")
+  employeeCode String  @map("employee_code")
+  userId       BigInt? @unique @map("user_id")
 
-  firstName        String         @map("first_name")
-  lastName         String         @map("last_name")
-  dateOfBirth      DateTime?      @map("date_of_birth") @db.Date
-  gender           Gender?
-  phone            String?
-  personalEmail    String?        @map("personal_email")
+  firstName     String    @map("first_name")
+  lastName      String    @map("last_name")
+  dateOfBirth   DateTime? @map("date_of_birth") @db.Date
+  gender        Gender?
+  phone         String?
+  personalEmail String?   @map("personal_email")
 
-  addressLine1     String?        @map("address_line1")
-  city             String?
-  state            String?
-  pincode          String?
+  addressLine1 String? @map("address_line1")
+  city         String?
+  state        String?
+  pincode      String?
 
-  department       String?
-  designation      String?
-  employmentType   EmploymentType @default(full_time) @map("employment_type")
-  dateOfJoining    DateTime       @map("date_of_joining") @db.Date
-  dateOfLeaving    DateTime?      @map("date_of_leaving") @db.Date
-  status           EmployeeStatus @default(active)
-  /// For professional tax. Empty means the company's state.
-  workState        String?        @map("work_state")
-  managerId        BigInt?        @map("manager_id")
+  department     String?
+  designation    String?
+  employmentType EmploymentType @default(full_time) @map("employment_type")
+  dateOfJoining  DateTime       @map("date_of_joining") @db.Date
+  dateOfLeaving  DateTime?      @map("date_of_leaving") @db.Date
+  status         EmployeeStatus @default(active)
+  /// `designation` and `workLocation` must be names from the company's lists, like `department`.
+  workLocation   String?        @map("work_location")
+  managerId      BigInt?        @map("manager_id")
 
-  basicSalaryPaise BigInt         @default(0) @map("basic_salary_paise")
-  annualCtcPaise   BigInt         @default(0) @map("annual_ctc_paise")
+  basicSalaryPaise BigInt @default(0) @map("basic_salary_paise")
+  annualCtcPaise   BigInt @default(0) @map("annual_ctc_paise")
 
-  panNumber        String?        @map("pan_number")
-  aadhaarEnc       String?        @map("aadhaar_enc")
-  pfNumber         String?        @map("pf_number")
-  esiNumber        String?        @map("esi_number")
+  panNumber  String? @map("pan_number")
+  aadhaarEnc String? @map("aadhaar_enc")
+  pfNumber   String? @map("pf_number")
+  esiNumber  String? @map("esi_number")
 
-  bankAccountEnc   String?        @map("bank_account_enc")
-  ifscCode         String?        @map("ifsc_code")
-  bankName         String?        @map("bank_name")
+  bankAccountEnc String? @map("bank_account_enc")
+  ifscCode       String? @map("ifsc_code")
+  bankName       String? @map("bank_name")
 
-  createdAt        DateTime       @default(now()) @map("created_at")
-  updatedAt        DateTime       @updatedAt @map("updated_at")
-  createdBy        BigInt?        @map("created_by")
-  updatedBy        BigInt?        @map("updated_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  createdBy BigInt?  @map("created_by")
+  updatedBy BigInt?  @map("updated_by")
 
-  company                   Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  salaryAssignments         EmployeeSalaryAssignment[]
+  company           Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  salaryAssignments EmployeeSalaryAssignment[]
+  user              User?                      @relation(fields: [userId], references: [id], onDelete: SetNull)
   /// `department` must be a name from this list.
-  departmentEntry           Department?                @relation(fields: [companyId, department], references: [companyId, name], onDelete: Restrict, onUpdate: Cascade)
+  departmentEntry   Department?                @relation(fields: [companyId, department], references: [companyId, name], onDelete: Restrict, onUpdate: Cascade)
+  designationEntry  Designation?               @relation(fields: [companyId, designation], references: [companyId, name], onDelete: Restrict, onUpdate: Cascade)
+  workLocationEntry WorkLocation?              @relation(fields: [companyId, workLocation], references: [companyId, name], onDelete: Restrict, onUpdate: Cascade)
 
   ledProjects Project[]
   unpaidLeave UnpaidLeave[]
   adjustments PayAdjustment[]
   taxDetails  EmployeeTaxDetails[]
+  attendance  Attendance[]
 
   @@unique([companyId, employeeCode])
+  @@unique([companyId, id])
   @@index([companyId, department])
+  @@index([companyId, designation])
+  @@index([companyId, workLocation])
   @@index([companyId])
   @@index([companyId, status])
   @@map("employees")
-  @@unique([companyId, id])
 }
 
 model Department {
@@ -247,6 +292,96 @@ model Department {
   // The database also has a unique index that ignores capitals.
   @@unique([companyId, name])
   @@map("departments")
+}
+
+// The names in these lists are also unique when capitals are ignored: see the migrations.
+
+model Designation {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId BigInt @map("company_id")
+  name      String
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  @@unique([companyId, name])
+  @@map("designations")
+}
+
+model WorkLocation {
+  id        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId BigInt  @map("company_id")
+  name      String
+  /// For professional tax. Empty means the company's state, NONE that there is no such tax there.
+  state     String?
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  @@unique([companyId, name])
+  @@map("work_locations")
+}
+
+model Holiday {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId BigInt   @map("company_id")
+  date      DateTime @db.Date
+  name      String
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, date])
+  @@map("holidays")
+}
+
+model LeaveType {
+  id        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId BigInt  @map("company_id")
+  name      String
+  /// A few letters for the month view, such as CL.
+  code      String
+  paid      Boolean
+  /// False once deleted, when attendance still uses it.
+  isActive  Boolean @default(true) @map("is_active")
+
+  company    Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  attendance Attendance[]
+
+  @@unique([companyId, id])
+  @@map("leave_types")
+}
+
+enum AttendanceMark {
+  present
+  half_day
+  absent
+  leave
+
+  @@map("attendance_mark")
+}
+
+/// One row for each person and day with something to remember. Days with no row are worked out.
+model Attendance {
+  id          BigInt          @id @default(autoincrement())
+  companyId   BigInt          @map("company_id")
+  employeeId  BigInt          @map("employee_id")
+  date        DateTime        @db.Date
+  checkInAt   DateTime?       @map("check_in_at")
+  checkOutAt  DateTime?       @map("check_out_at")
+  /// Set by HR. It counts instead of the times.
+  mark        AttendanceMark?
+  leaveTypeId String?         @map("leave_type_id") @db.Uuid
+  note        String?
+  changedBy   BigInt?         @map("changed_by")
+  changedAt   DateTime?       @map("changed_at")
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee   @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+  leaveType LeaveType? @relation(fields: [companyId, leaveTypeId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, employeeId, date])
+  @@index([companyId, date])
+  @@map("attendance")
 }
 
 model PayrollRun {
@@ -324,9 +459,9 @@ model SalaryComponent {
   createdAt       DateTime              @default(now()) @map("created_at")
   updatedAt       DateTime              @updatedAt @map("updated_at")
 
-  company         Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  structureItems  SalaryStructureComponent[]
-  lineComponents  PayrollLineSalaryComponent[]
+  company        Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  structureItems SalaryStructureComponent[]
+  lineComponents PayrollLineSalaryComponent[]
 
   // The code is unique among active components: a partial index, in the migrations.
   @@index([companyId])
@@ -334,14 +469,14 @@ model SalaryComponent {
 }
 
 model SalaryStructure {
-  id          BigInt    @id @default(autoincrement())
-  companyId   BigInt    @map("company_id")
-  name        String
-  isDefault   Boolean   @default(false) @map("is_default")
+  id        BigInt   @id @default(autoincrement())
+  companyId BigInt   @map("company_id")
+  name      String
+  isDefault Boolean  @default(false) @map("is_default")
   /// False once deleted, when earlier salaries still need it.
-  isActive    Boolean   @default(true) @map("is_active")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   company     Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   components  SalaryStructureComponent[]
@@ -352,12 +487,12 @@ model SalaryStructure {
 }
 
 model SalaryStructureComponent {
-  id                BigInt          @id @default(autoincrement())
-  companyId         BigInt          @map("company_id")
-  salaryStructureId BigInt          @map("salary_structure_id")
-  salaryComponentId BigInt          @map("salary_component_id")
-  valueOverride     Decimal?        @map("value_override") @db.Decimal(15, 4)
-  displayOrder      Int             @default(0) @map("display_order")
+  id                BigInt   @id @default(autoincrement())
+  companyId         BigInt   @map("company_id")
+  salaryStructureId BigInt   @map("salary_structure_id")
+  salaryComponentId BigInt   @map("salary_component_id")
+  valueOverride     Decimal? @map("value_override") @db.Decimal(15, 4)
+  displayOrder      Int      @default(0) @map("display_order")
 
   company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   structure SalaryStructure @relation(fields: [salaryStructureId], references: [id], onDelete: Cascade)
@@ -391,14 +526,14 @@ model EmployeeSalaryAssignment {
 }
 
 model PayrollLineSalaryComponent {
-  id             BigInt              @id @default(autoincrement())
-  companyId      BigInt              @map("company_id")
-  payrollLineId  BigInt              @map("payroll_line_id")
-  componentId    BigInt?             @map("component_id")
-  componentName  String              @map("component_name")
-  componentCode  String              @map("component_code")
-  componentType  SalaryComponentType @map("component_type")
-  amountPaise    BigInt              @default(0) @map("amount_paise")
+  id            BigInt              @id @default(autoincrement())
+  companyId     BigInt              @map("company_id")
+  payrollLineId BigInt              @map("payroll_line_id")
+  componentId   BigInt?             @map("component_id")
+  componentName String              @map("component_name")
+  componentCode String              @map("component_code")
+  componentType SalaryComponentType @map("component_type")
+  amountPaise   BigInt              @default(0) @map("amount_paise")
 
   company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   payrollLine PayrollRunLine   @relation(fields: [payrollLineId], references: [id], onDelete: Cascade)
@@ -548,9 +683,9 @@ model Project {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  client Client? @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
-  lead Employee? @relation(fields: [companyId, leadId], references: [companyId, id], onDelete: NoAction)
+  company Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client  Client?   @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
+  lead    Employee? @relation(fields: [companyId, leadId], references: [companyId, id], onDelete: NoAction)
 
   domains         Domain[]
   virtualMachines VirtualMachine[]
@@ -579,8 +714,8 @@ model Domain {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  client Client? @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client  Client?  @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
   project Project? @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction)
 
   @@unique([companyId, name])
@@ -610,8 +745,8 @@ model VirtualMachine {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  client Client? @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client  Client?  @relation(fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction)
   project Project? @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, clientId])

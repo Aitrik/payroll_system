@@ -1,3 +1,5 @@
+import { useCan } from "@/features/auth";
+import { EditMenu } from "@/shared/components/edit-menu";
 import { Panel } from "@/shared/components/panel";
 import { ErrorState, PageLoader } from "@/shared/components/states";
 import { StatusBadge } from "@/shared/components/status-badge";
@@ -8,7 +10,6 @@ import { BASIC_ONLY } from "../constants/pay-options";
 import { useSalaryStructures } from "../hooks/use-salary";
 import type { SalaryStructure } from "../schemas/salary.schemas";
 import { describeValue, structureHasPf } from "../service/salary.service";
-import { EditMenu } from "./edit-menu";
 
 interface StructuresListProps {
   onEdit: (structure: SalaryStructure) => void;
@@ -19,11 +20,12 @@ interface StructuresListProps {
 
 export function StructuresList({ onEdit, onDelete, onAssign }: StructuresListProps) {
   const { data, error, refetch } = useSalaryStructures();
+  const canManage = useCan()("salaries.manage");
   if (error && !data) return <Panel><ErrorState error={error} onRetry={refetch} /></Panel>;
   if (!data) return <PageLoader />;
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <BasicOnlyCard onAssign={() => onAssign(BASIC_ONLY)} />
+      <BasicOnlyCard onAssign={canManage ? () => onAssign(BASIC_ONLY) : undefined} />
       {data.map((structure) => (
         <Panel key={structure.id}>
           <div className="flex h-full flex-col">
@@ -37,12 +39,14 @@ export function StructuresList({ onEdit, onDelete, onAssign }: StructuresListPro
                 {structure.isDefault && <Badge variant="outline">Default</Badge>}
               </div>
             </div>
-            <EditMenu
-              name={structure.name}
-              inUse={structure.employeeCount ? "has employees" : undefined}
-              onEdit={() => onEdit(structure)}
-              onDelete={() => onDelete(structure)}
-            />
+            {canManage && (
+              <EditMenu
+                name={structure.name}
+                inUse={structure.employeeCount ? "has employees" : undefined}
+                onEdit={() => onEdit(structure)}
+                onDelete={() => onDelete(structure)}
+              />
+            )}
           </div>
           <ul className="space-y-2.5 text-sm">
             {structure.components.map((row) => (
@@ -60,7 +64,7 @@ export function StructuresList({ onEdit, onDelete, onAssign }: StructuresListPro
               </li>
             ))}
           </ul>
-          <AssignButton onClick={() => onAssign(structure.id)} />
+          {canManage && <AssignButton onClick={() => onAssign(structure.id)} />}
           </div>
         </Panel>
       ))}
@@ -79,7 +83,7 @@ function AssignButton({ onClick }: { onClick: () => void }) {
 }
 
 /** Not a saved structure: the amount and PF are set for each employee. */
-function BasicOnlyCard({ onAssign }: { onAssign: () => void }) {
+function BasicOnlyCard({ onAssign }: { onAssign?: () => void }) {
   return (
     <Panel>
       <div className="flex h-full flex-col">
@@ -91,7 +95,7 @@ function BasicOnlyCard({ onAssign }: { onAssign: () => void }) {
         <p className="text-muted-foreground mt-4 text-sm">
           A fixed amount every month, with no CTC and no other components. You set the amount and PF for each employee.
         </p>
-        <AssignButton onClick={onAssign} />
+        {onAssign && <AssignButton onClick={onAssign} />}
       </div>
     </Panel>
   );

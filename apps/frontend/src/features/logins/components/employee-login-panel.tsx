@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useCan, useCurrentUser } from "@/features/auth";
+import { ChangeRoleDialog } from "@/features/roles";
 import { DetailList } from "@/shared/components/detail-list";
 import { Panel } from "@/shared/components/panel";
 import { ErrorState } from "@/shared/components/states";
@@ -13,23 +15,36 @@ const passwordText = (login: Login) => (login.mustChangePassword ? "Temporary, t
 
 export function EmployeeLoginPanel({ employeeId, name, hasLeft }: { employeeId: string; name: string; hasLeft: boolean }) {
   const { data: login, error, refetch } = useEmployeeLogin(employeeId);
-  const [action, setAction] = useState<LoginAction | null>(null);
+  const [action, setAction] = useState<LoginAction | "role" | null>(null);
+  const can = useCan();
+  const isOwn = useCurrentUser().id === login?.userId;
+  const givesRoles = can("access.manage") && !isOwn;
+  // Only an admin changes the login of someone with more access than an ordinary employee.
+  const canChange = !isOwn && can("logins.manage") && (login?.role.kind === "employee" || can("access.manage"));
   const isOff = login?.status === "inactive";
 
   return (
     <Panel
       title="Login"
       actions={
-        login && (
+        login &&
+        (canChange || givesRoles) && (
           <div className="flex flex-wrap gap-2">
-            {!isOff && (
+            {givesRoles && (
+              <Button variant="outline" size="sm" onClick={() => setAction("role")}>
+                Change role
+              </Button>
+            )}
+            {canChange && !isOff && (
               <Button variant="outline" size="sm" onClick={() => setAction("reset")}>
                 Reset password
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={() => setAction(isOff ? "on" : "off")}>
-              {isOff ? "Turn on" : "Turn off"}
-            </Button>
+            {canChange && (
+              <Button variant="outline" size="sm" onClick={() => setAction(isOff ? "on" : "off")}>
+                {isOff ? "Turn on" : "Turn off"}
+              </Button>
+            )}
           </div>
         )
       }
@@ -46,6 +61,7 @@ export function EmployeeLoginPanel({ employeeId, name, hasLeft }: { employeeId: 
           <DetailList
             items={[
               { label: "Email", value: login.email },
+              { label: "Role", value: login.role.name },
               { label: "Can sign in", value: <StatusBadge tone={isOff ? "secondary" : "success"}>{isOff ? "Off" : "On"}</StatusBadge> },
               { label: "Password", value: passwordText(login) },
               { label: "Two-step sign-in", value: login.mfaEnabled ? "On" : "Off" },
@@ -53,7 +69,10 @@ export function EmployeeLoginPanel({ employeeId, name, hasLeft }: { employeeId: 
           />
         </div>
       )}
-      {action && <LoginDialog target={{ type: "employee", id: employeeId, name }} action={action} onClose={() => setAction(null)} />}
+      {action === "role" && login && (
+        <ChangeRoleDialog user={{ id: login.userId, name, roleId: login.role.id, isEmployee: true }} onClose={() => setAction(null)} />
+      )}
+      {action && action !== "role" && <LoginDialog target={{ type: "employee", id: employeeId, name }} action={action} onClose={() => setAction(null)} />}
     </Panel>
   );
 }

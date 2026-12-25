@@ -1,4 +1,5 @@
 import { todayIso } from "@/shared/utils/format";
+import type { Project } from "../schemas/business.schemas";
 
 export const RENEWAL_NOTICE_DAYS = 30;
 
@@ -12,3 +13,7 @@ export function renewalState(date: string | null, autoRenew = false, today = tod
   if (days < 0) return "overdue";
   return days <= RENEWAL_NOTICE_DAYS && !autoRenew ? "soon" : "ok";
 }
+
+/** Finished projects are never late. */
+export const projectDue = (project: Pick<Project, "status" | "dueDate">, today = todayIso()) =>
+  project.status === "completed" ? "ok" : renewalState(project.dueDate, false, today);

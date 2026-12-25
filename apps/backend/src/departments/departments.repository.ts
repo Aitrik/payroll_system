@@ -1,19 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import type { DbClient } from "../common/database/prisma.js";
 import { withTenant } from "../common/database/prisma.js";
-import { ConflictError, NotFoundError, ValidationError } from "../common/errors/app-error.js";
+import { ConflictError, NotFoundError } from "../common/errors/app-error.js";
 
 const SELECT = { id: true, name: true, _count: { select: { employees: true } } } satisfies Prisma.DepartmentSelect;
 
 const findByName = (tx: Prisma.TransactionClient, companyId: bigint, name: string) =>
   tx.department.findFirst({ where: { companyId, name: { equals: name, mode: "insensitive" } }, select: { id: true, name: true } });
-
-/** The department's name as it is spelled in the list. Employees can only have a department from it. */
-export async function requireDepartment(tx: Prisma.TransactionClient, companyId: bigint, name: string): Promise<string> {
-  const department = await findByName(tx, companyId, name.trim());
-  if (!department) throw new ValidationError(`There is no department called "${name}". Add it to Departments first.`);
-  return department.name;
-}
 
 export class DepartmentsRepository {
   constructor(private readonly db: DbClient) {}

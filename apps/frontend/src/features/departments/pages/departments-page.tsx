@@ -1,15 +1,16 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ROUTES } from "@/config/routes";
+import { useCan } from "@/features/auth";
 import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { DataTable } from "@/shared/components/data-table";
+import { EditMenu } from "@/shared/components/edit-menu";
 import { Page } from "@/shared/components/page";
 import { SearchInput } from "@/shared/components/search-input";
 import { EmptyState } from "@/shared/components/states";
 import { Button } from "@/shared/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/components/ui/dropdown-menu";
 import type { ExcelColumn } from "@/shared/utils/excel";
 import { DepartmentDialog } from "../components/department-dialog";
 import { useDeleteDepartment, useDepartments } from "../hooks/use-departments";
@@ -23,6 +24,8 @@ const EXCEL_COLUMNS: ExcelColumn<Department>[] = [
 export default function DepartmentsPage() {
   const { data, error, refetch } = useDepartments();
   const remove = useDeleteDepartment();
+  const can = useCan();
+  const [canManage, seesEmployees] = [can("masters.manage"), can("employees.view")];
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<Department | null>(null);
@@ -38,7 +41,7 @@ export default function DepartmentsPage() {
         accessorKey: "employeeCount",
         header: "Employees",
         cell: ({ row }) =>
-          row.original.employeeCount > 0 ? (
+          row.original.employeeCount > 0 && seesEmployees ? (
             <Link
               to={`${ROUTES.employees}?department=${encodeURIComponent(row.original.name)}`}
               aria-label={`${row.original.employeeCount} employees in ${row.original.name}`}
@@ -47,31 +50,25 @@ export default function DepartmentsPage() {
               {row.original.employeeCount}
             </Link>
           ) : (
-            "0"
+            row.original.employeeCount
           ),
       },
-      {
+      ...(!canManage ? [] : [{
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
         meta: { className: "w-12" },
         cell: ({ row }) => (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.original.name}`}>
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setRenaming(row.original)}>Rename</DropdownMenuItem>
-              <DropdownMenuItem disabled={row.original.employeeCount > 0} onSelect={() => setDeleting(row.original)}>
-                {row.original.employeeCount > 0 ? "Delete (has employees)" : "Delete"}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <EditMenu
+            name={row.original.name}
+            editLabel="Rename"
+            inUse={row.original.employeeCount > 0 ? "has employees" : null}
+            onEdit={() => setRenaming(row.original)}
+            onDelete={() => setDeleting(row.original)}
+          />
         ),
-      },
+      } satisfies ColumnDef<Department>]),
     ],
-    [],
+    [canManage, seesEmployees],
   );
 
   return (
@@ -79,10 +76,12 @@ export default function DepartmentsPage() {
       title="Departments"
       description="Used for employees, payroll and filters across the app."
       actions={
-        <Button size="sm" onClick={() => setAdding(true)}>
-          <Plus />
-          Add department
-        </Button>
+        canManage && (
+          <Button size="sm" onClick={() => setAdding(true)}>
+            <Plus />
+            Add department
+          </Button>
+        )
       }
     >
       <DataTable

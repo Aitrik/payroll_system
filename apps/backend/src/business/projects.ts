@@ -2,8 +2,8 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { NotFoundError } from "../common/errors/app-error.js";
 import { toIsoDate } from "../common/format.js";
-import type { Resource } from "./crud-router.js";
-import { LINKS, optionalDate, optionalId, optionalText, requireClient, requiredName } from "./fields.js";
+import type { Resource } from "../common/http/crud-router.js";
+import { BUSINESS_ACCESS, LINKS, optionalDate, optionalId, optionalText, requireClient, requiredName } from "./fields.js";
 
 const schema = z
   .object({
@@ -38,6 +38,7 @@ async function toColumns(tx: Prisma.TransactionClient, companyId: bigint, { lead
 
 export const projects: Resource<Row, Input> = {
   what: "Project",
+  access: BUSINESS_ACCESS,
   schema,
   serialize: (p) => ({
     id: p.id,

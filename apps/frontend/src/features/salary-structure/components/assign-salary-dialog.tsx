@@ -10,7 +10,7 @@ import { SalaryFields } from "./salary-fields";
 
 interface AssignSalaryDialogProps {
   /** Leave out to choose the employee in the dialog. */
-  employee?: { id: string; name: string; annualCtcRupees: number; basicSalaryRupees: number };
+  employee?: { id: string; name: string; annualCtcRupees: number | null; basicSalaryRupees: number | null };
   /** A structure's ID or BASIC_ONLY, to start on it whatever the employee has now. */
   salaryStructureId?: string;
   onClose: () => void;

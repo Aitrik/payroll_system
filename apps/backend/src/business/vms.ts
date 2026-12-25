@@ -1,8 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { toIsoDate, toRupees } from "../common/format.js";
-import type { Resource } from "./crud-router.js";
-import {
+import type { Resource } from "../common/http/crud-router.js";
+import { BUSINESS_ACCESS,
   LINKS,
   optionalCost,
   optionalCount,
@@ -38,6 +38,7 @@ const toColumns = ({ monthlyCostRupees, ...data }: Input) => ({ ...data, monthly
 
 export const vms: Resource<Row, Input> = {
   what: "VM",
+  access: BUSINESS_ACCESS,
   schema,
   serialize: (v) => ({
     id: v.id,
